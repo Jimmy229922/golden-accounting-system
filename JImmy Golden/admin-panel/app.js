@@ -428,7 +428,14 @@
 
         tbody.innerHTML = list.map((c) => {
             const boundMachineId = String(c.bound_machine_id || '').trim();
-            const isBound = Boolean(boundMachineId);
+            const allowedMachines = Array.isArray(c.allowed_machine_ids)
+                ? c.allowed_machine_ids.map((m) => String(m || '').trim()).filter(Boolean)
+                : [];
+            if (boundMachineId && !allowedMachines.includes(boundMachineId)) {
+                allowedMachines.unshift(boundMachineId);
+            }
+            const maxAllowedMachines = Math.max(1, Number(c.max_allowed_machines || 1));
+            const isBound = allowedMachines.length > 0;
             const lastSeenMachineId = String(c.last_seen_machine_id || c.machine_id || '').trim();
             const hbMs = c.last_heartbeat_at ? new Date(c.last_heartbeat_at).getTime() : 0;
             const isOnline = hbMs >= oneDayAgo;
@@ -454,7 +461,10 @@
                     </td>
                     <td>
                         ${isBound
-                            ? `<div style="font-family:Consolas,monospace;font-size:0.84rem;direction:ltr;display:inline-block;">${escapeHtml(boundMachineId)}</div>`
+                            ? `<div style="display:flex;flex-direction:column;gap:3px;">
+                                ${allowedMachines.map((mid) => `<div style="font-family:Consolas,monospace;font-size:0.82rem;direction:ltr;display:inline-block;">${escapeHtml(mid)}</div>`).join('')}
+                                ${maxAllowedMachines > 1 ? `<span style="width:fit-content;padding:1px 7px;border-radius:999px;background:rgba(56,189,248,0.14);border:1px solid rgba(56,189,248,0.4);color:#38bdf8;font-size:0.71rem;font-weight:700;">أجهزة: ${allowedMachines.length} / ${maxAllowedMachines}</span>` : ''}
+                               </div>`
                             : `<div style="display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;background:rgba(245,158,11,0.16);border:1px solid rgba(245,158,11,0.45);color:#fbbf24;font-size:0.76rem;font-weight:700;"><i class="fas fa-unlink"></i> غير مربوط — جاهز للنقل</div>${lastSeenMachineId ? `<div style="color:#64748b;font-size:0.72rem;font-family:Consolas,monospace;margin-top:3px;direction:ltr;">آخر جهاز: ${escapeHtml(lastSeenMachineId)}</div>` : ''}`
                         }
                         <div style="color:#94a3b8;font-size:0.78rem;margin-top:4px;">الإصدار: <strong>v${escapeHtml(c.desktop_version || '—')}</strong></div>
@@ -883,7 +893,7 @@
             <hr style="border:none;border-top:1px solid var(--border);">
             <form id="clientQuotasForm" class="modal-form">
                 <div style="font-size:0.85rem;color:#38bdf8;font-weight:700;"><i class="fas fa-sliders"></i> حدود الباقة (0 = غير محدود)</div>
-                <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+                <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;">
                     <div class="field">
                         <label>أقصى عدد موظفي الديسكتوب</label>
                         <input type="number" id="quotaMaxDesktop" min="0" value="${Number(client.max_desktop_users || 0)}">
@@ -891,6 +901,10 @@
                     <div class="field">
                         <label>أقصى عدد حسابات الأندرويد</label>
                         <input type="number" id="quotaMaxAndroid" min="0" value="${Number(client.max_android_users || 0)}">
+                    </div>
+                    <div class="field">
+                        <label>أقصى عدد أجهزة الكمبيوتر</label>
+                        <input type="number" id="quotaMaxMachines" min="1" max="20" value="${Math.max(1, Number(client.max_allowed_machines || 1))}">
                     </div>
                 </div>
                 <button type="submit" class="btn btn-primary btn-block btn-sm"><i class="fas fa-save"></i> حفظ حدود الباقة</button>
@@ -929,7 +943,8 @@
                     license_id: client.id,
                     mode: 'update_quotas',
                     max_desktop_users: Math.max(0, Number($('quotaMaxDesktop')?.value || 0)),
-                    max_android_users: Math.max(0, Number($('quotaMaxAndroid')?.value || 0))
+                    max_android_users: Math.max(0, Number($('quotaMaxAndroid')?.value || 0)),
+                    max_allowed_machines: Math.max(1, Number($('quotaMaxMachines')?.value || 1))
                 });
                 closeModal();
                 showToast('تم حفظ حدود الباقة بنجاح', 'success');
@@ -1879,14 +1894,18 @@
                 });
             } else if (action === 'reset-machine') {
                 const boundId = String(client.bound_machine_id || '').trim();
-                if (!boundId) {
+                const allowedList = Array.isArray(client.allowed_machine_ids)
+                    ? client.allowed_machine_ids.map((m) => String(m || '').trim()).filter(Boolean)
+                    : [];
+                if (boundId && !allowedList.includes(boundId)) allowedList.unshift(boundId);
+                if (!allowedList.length) {
                     showToast('هذا الحساب غير مربوط بجهاز حالياً وجاهز للنقل.', 'info');
                     return;
                 }
                 openConfirmModal({
                     title: 'تأكيد فك ربط الجهاز',
-                    message: `هل تريد فك ربط الجهاز لـ (${client.company_name}) حتى يتمكن من تشغيل البرنامج على جهاز جديد؟`,
-                    details: `الجهاز المربوط حالياً: ${boundId} — بعد التأكيد سيتحول الحساب إلى "غير مربوط" وسيرتبط تلقائياً بأول جهاز جديد يفتح عليه العميل.`,
+                    message: `هل تريد فك ربط الأجهزة لـ (${client.company_name}) حتى يتمكن من تشغيل البرنامج على جهاز جديد؟`,
+                    details: `الأجهزة المربوطة حالياً: ${allowedList.join(' ، ')} — بعد التأكيد سيتحول الحساب إلى "غير مربوط" وسيرتبط تلقائياً بأول جهاز يفتح عليه العميل.`,
                     confirmText: 'تأكيد فك الجهاز',
                     confirmClass: 'btn-primary',
                     icon: 'fa-unlink',

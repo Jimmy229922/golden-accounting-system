@@ -16,6 +16,7 @@ function setupAuthIPC() {
     });
 
     auth.register();
+    require('./backup').registerRestoreAuthHandlers();
 }
 
 function setupFullIPC() {

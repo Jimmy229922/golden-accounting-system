@@ -22,6 +22,7 @@ const PROTECTED_SETTINGS_KEYS = new Set([
     'invite_code',
     'bound_machine_id',
     'renew_count',
+    'max_allowed_machines',
     'last_used_recovery_challenge'
 ]);
 let appUpdateProgressState = {

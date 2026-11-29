@@ -214,6 +214,8 @@ serve(async (req: Request) => {
           remaining_days: remainingDays,
           max_desktop_users: Number(lic.max_desktop_users || 0),
           max_android_users: Number(lic.max_android_users || 0),
+          max_allowed_machines: Math.max(1, Number(lic.max_allowed_machines || 1)),
+          allowed_machine_ids: Array.isArray(lic.allowed_machine_ids) ? lic.allowed_machine_ids : (lic.bound_machine_id ? [lic.bound_machine_id] : []),
           force_update_target: Boolean(lic.force_update_target),
           read_only_until: lic.read_only_until || null,
           features: (lic.features && typeof lic.features === "object" && !Array.isArray(lic.features)) ? lic.features : {},
@@ -356,6 +358,9 @@ serve(async (req: Request) => {
       } else if (mode === "update_quotas") {
         updates.max_desktop_users = Math.max(0, Number(body.max_desktop_users || 0));
         updates.max_android_users = Math.max(0, Number(body.max_android_users || 0));
+        if (body.max_allowed_machines !== undefined) {
+          updates.max_allowed_machines = Math.max(1, Math.min(20, Number(body.max_allowed_machines) || 1));
+        }
       } else if (mode === "suspend") {
         updates.license_status = "suspended";
         updates.read_only_until = null;
@@ -367,13 +372,31 @@ serve(async (req: Request) => {
           updates.expires_at = new Date(now.getTime() + 15 * 86400000).toISOString();
         }
       } else if (mode === "reset_machine") {
-        updates.bound_machine_id = null;
+        const specificMachineId = String(body.machine_id || "").trim();
+        if (specificMachineId) {
+          const prevList = Array.isArray(current.allowed_machine_ids)
+            ? current.allowed_machine_ids.map((x: unknown) => String(x || "").trim()).filter(Boolean)
+            : (current.bound_machine_id ? [String(current.bound_machine_id).trim()] : []);
+          const nextList = prevList.filter((m: string) => m !== specificMachineId);
+          updates.allowed_machine_ids = nextList;
+          updates.bound_machine_id = nextList[0] || null;
+        } else {
+          updates.bound_machine_id = null;
+          updates.allowed_machine_ids = [];
+        }
       } else if (mode === "bind_machine") {
         const targetMachineId = String(body.machine_id || current.last_seen_machine_id || current.machine_id || "").trim();
         if (!targetMachineId) {
           return jsonResponse({ success: false, error: "لا يوجد رقم جهاز سابق لإعادة الربط به." }, 400);
         }
-        updates.bound_machine_id = targetMachineId;
+        const prevList = Array.isArray(current.allowed_machine_ids)
+          ? current.allowed_machine_ids.map((x: unknown) => String(x || "").trim()).filter(Boolean)
+          : [];
+        if (!prevList.includes(targetMachineId)) {
+          prevList.push(targetMachineId);
+        }
+        updates.bound_machine_id = current.bound_machine_id || targetMachineId;
+        updates.allowed_machine_ids = prevList;
       } else if (mode === "update_notes") {
         updates.notes = String(body.notes || "").trim();
       } else {

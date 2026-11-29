@@ -11,6 +11,7 @@ let appUpdateProgressPollTimer = null;
 let isAppUpdateDownloadRunning = false;
 let initialFormSnapshot = '';
 let currentAppVersion = '';
+let currentMaxAllowedMachines = 1;
 const SETTINGS_TRACKING_FIELDS = [
     { key: 'companyName', label: 'اسم المؤسسة' },
     { key: 'companyPhone', label: 'رقم الهاتف' },
@@ -19,6 +20,21 @@ const SETTINGS_TRACKING_FIELDS = [
     { key: 'profileImage', label: 'الشعار' }
 ];
 const CHANGELOG_HISTORY = [
+    {
+        version: '10.1.35',
+        title: 'ما الجديد في التحديثات (سجل الإصدارات)',
+        intro: 'مرحباً بك في «المحاسب الذهبي»! تم تحديث البرنامج وتثبيت الإصدار 10.1.35 بنجاح. يمكنك التمرير بالأسفل لاستعراض كافة التحديثات والإضافات:',
+        items: [
+            {
+                title: 'الاستعادة المباشرة للنسخ السحابية ومن شاشة تسجيل الدخول',
+                desc: 'إتاحة استعادة نسخة احتياطية مباشرة من شاشة تسجيل الدخول قبل الدخول للنظام، مع إضافة قائمة النسخ الاحتياطية السحابية في الإعدادات لاستعراضها واستعادتها بضغطة واحدة، وتحسين تنظيف حالة الجهاز والمزامنة تلقائياً بعد الاستعادة.'
+            },
+            {
+                title: 'دعم تعدد الأجهزة المصرح بها للحسابات المعتمدة',
+                desc: 'تحسين منظومة الترخيص لدعم أكثر من جهاز معتمد على نفس الحساب ضمن الحد المصرح به من لوحة الإدارة دون أي تعارض في الشهادات أو الرفع السحابي.'
+            }
+        ]
+    },
     {
         version: '10.1.32',
         title: 'ما الجديد في التحديثات (سجل الإصدارات)',
@@ -506,6 +522,14 @@ function renderPage() {
                         </div>
                         <p class="action-card-desc">${t('settings.restoreDesc', 'استبدل قاعدة البيانات الحالية بملف نسخة احتياطية محفوظ لديك، ثم سيعاد تشغيل النظام.')}</p>
                         <button id="restoreBtn" class="btn-action restore-btn"><i class="fas fa-undo-alt"></i> ${t('settings.restoreNow', 'استعادة من نسخة احتياطية')}</button>
+                        <div id="cloudRestoreWrap" style="margin-top: 12px; padding-top: 12px; border-top: 1px solid rgba(148, 163, 184, 0.2);" hidden>
+                            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">
+                                <span style="font-size:0.84rem;font-weight:600;color:var(--text-color);"><i class="fas fa-cloud-download-alt"></i> ${t('settings.cloudRestoreTitle', 'النسخ الاحتياطية السحابية')}</span>
+                                <button type="button" id="refreshCloudBackupsBtn" class="btn btn-outline" style="padding:3px 9px;font-size:0.76rem;min-height:26px;" title="تحديث القائمة"><i class="fas fa-sync-alt"></i></button>
+                            </div>
+                            <select id="cloudBackupSelect" class="form-control" style="margin-bottom:8px;font-size:0.82rem;"></select>
+                            <button type="button" id="restoreCloudBtn" class="btn-action restore-btn" style="background:linear-gradient(135deg,#0284c7,#0369a1);"><i class="fas fa-cloud-download-alt"></i> ${t('settings.cloudRestoreBtn', 'استعادة من السحابة')}</button>
+                        </div>
                         <small id="restoreStatus" class="status-text"></small>
                     </div>
                     <div class="action-card license-card">
@@ -698,6 +722,14 @@ function initializeElements() {
     settingsForm.addEventListener('submit', saveSettings);
     backupBtn.addEventListener('click', handleBackup);
     restoreBtn.addEventListener('click', handleRestore);
+    const restoreCloudBtn = document.getElementById('restoreCloudBtn');
+    if (restoreCloudBtn) {
+        restoreCloudBtn.addEventListener('click', handleCloudRestore);
+    }
+    const refreshCloudBackupsBtn = document.getElementById('refreshCloudBackupsBtn');
+    if (refreshCloudBackupsBtn) {
+        refreshCloudBackupsBtn.addEventListener('click', loadCloudBackupsList);
+    }
     const changeDatabasePathBtn = document.getElementById('changeDatabasePathBtn');
     if (changeDatabasePathBtn) {
         changeDatabasePathBtn.addEventListener('click', async () => {
@@ -858,7 +890,13 @@ function renderChangelogModal() {
     if (bodyEl) {
         const releasesHtml = CHANGELOG_HISTORY.map((release, index) => {
             const isLatest = index === 0;
-            const releaseItemsHtml = (release.items || []).map((item) => `
+            const visibleItems = (release.version === '10.1.35' && currentMaxAllowedMachines <= 1)
+                ? [{
+                    title: 'تحسينات الأداء والاستقرار العام',
+                    desc: 'تحسينات في الأداء العام واستقرار النظام وتجربة الاستخدام.'
+                }]
+                : (release.items || []);
+            const releaseItemsHtml = visibleItems.map((item) => `
                 <li>
                     <i class="fas fa-check-circle"></i>
                     <div>
@@ -906,6 +944,11 @@ async function loadAppVersion() {
         if (result && result.success && result.version) {
             currentAppVersion = result.version;
             appVersionValueEl.textContent = result.version;
+        }
+        if (typeof window.electronAPI.getClientRuntimeMeta === 'function') {
+            const metaRes = await window.electronAPI.getClientRuntimeMeta();
+            const runtimeMeta = metaRes?.meta || metaRes;
+            currentMaxAllowedMachines = Math.max(1, Number(runtimeMeta?.maxAllowedMachines || 1));
         }
     } catch (_) {
     }
@@ -1060,6 +1103,12 @@ async function loadSystemStatusSummary() {
 
                 setInfoText(databasePathValueEl, backupSummary.databasePath || '-');
                 setInfoText(backupFolderValueEl, backupSummary.backupRootPath || '-');
+                const cloudRestoreWrapEl = document.getElementById('cloudRestoreWrap');
+                if (backupSummary.cloudConfigured && backupSummary.multiDeviceEnabled) {
+                    loadCloudBackupsList();
+                } else if (cloudRestoreWrapEl) {
+                    cloudRestoreWrapEl.hidden = true;
+                }
             }
         }
     } catch (_) {
@@ -1825,6 +1874,87 @@ async function handleRestore() {
             }
             await window.electronAPI.restartApp();
         }
+    }
+}
+
+function formatBackupSize(bytes) {
+    const n = Number(bytes);
+    if (!Number.isFinite(n) || n <= 0) return '';
+    if (n < 1024 * 1024) return `${Math.max(1, Math.round(n / 1024))} KB`;
+    return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+async function loadCloudBackupsList() {
+    const wrapEl = document.getElementById('cloudRestoreWrap');
+    const selectEl = document.getElementById('cloudBackupSelect');
+    const restoreCloudBtn = document.getElementById('restoreCloudBtn');
+    if (!wrapEl || !selectEl || !window.electronAPI || typeof window.electronAPI.listCloudBackups !== 'function') {
+        return;
+    }
+    wrapEl.hidden = false;
+    selectEl.innerHTML = `<option value="">${t('settings.cloudRestoreLoading', 'جاري جلب النسخ السحابية...')}</option>`;
+    if (restoreCloudBtn) restoreCloudBtn.disabled = true;
+
+    try {
+        const res = await window.electronAPI.listCloudBackups({ limit: 25 });
+        const files = (res && res.success && Array.isArray(res.files)) ? res.files : [];
+        if (!files.length) {
+            selectEl.innerHTML = `<option value="">${t('settings.cloudRestoreEmpty', 'لا توجد نسخ احتياطية سحابية متاحة حالياً.')}</option>`;
+            return;
+        }
+        selectEl.innerHTML = '';
+        files.forEach((f) => {
+            const opt = document.createElement('option');
+            opt.value = f.objectPath || '';
+            const dt = formatSystemDateTime(f.createdAt || f.updatedAt) || f.name;
+            const sz = formatBackupSize(f.size);
+            opt.textContent = sz ? `${dt} (${sz})` : dt;
+            selectEl.appendChild(opt);
+        });
+        if (restoreCloudBtn) restoreCloudBtn.disabled = false;
+    } catch (_) {
+        selectEl.innerHTML = `<option value="">${t('settings.cloudRestoreEmpty', 'لا توجد نسخ احتياطية سحابية متاحة حالياً.')}</option>`;
+    }
+}
+
+async function handleCloudRestore() {
+    const selectEl = document.getElementById('cloudBackupSelect');
+    const restoreCloudBtn = document.getElementById('restoreCloudBtn');
+    const objectPath = String(selectEl?.value || '').trim();
+    if (!objectPath || !window.electronAPI || typeof window.electronAPI.restoreDatabaseFromCloud !== 'function') {
+        return;
+    }
+
+    const confirmRestore = typeof window.showConfirmDialog === 'function'
+        ? await window.showConfirmDialog(t('settings.alerts.cloudRestoreConfirm', 'سيتم تحميل واستعادة هذه النسخة السحابية واستبدال البيانات الحالية ثم إعادة تشغيل النظام. هل تريد المتابعة؟'))
+        : false;
+    if (!confirmRestore) return;
+
+    if (restoreCloudBtn) restoreCloudBtn.disabled = true;
+    setStatus(restoreStatusEl, t('settings.status.restoring'));
+    try {
+        const result = await window.electronAPI.restoreDatabaseFromCloud({ objectPath });
+        if (result && result.success) {
+            setStatus(restoreStatusEl, t('settings.status.restoreSuccessRestart'));
+            await window.electronAPI.restartApp();
+            return;
+        }
+        setStatus(
+            restoreStatusEl,
+            fmt(t('settings.status.restoreFailed'), { error: result?.error || 'Unknown error' }),
+            true
+        );
+        if (result?.needsRestart) {
+            await window.electronAPI.restartApp();
+        }
+    } catch (err) {
+        setStatus(
+            restoreStatusEl,
+            fmt(t('settings.status.restoreFailed'), { error: err?.message || 'Unknown error' }),
+            true
+        );
+    } finally {
+        if (restoreCloudBtn) restoreCloudBtn.disabled = false;
     }
 }
 

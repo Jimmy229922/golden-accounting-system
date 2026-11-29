@@ -158,23 +158,46 @@ serve(async (req: Request) => {
 
     if (action === "list") {
       const companyFolder = `clients/${verifiedCompanyId}`;
-      const { data, error } = await supabase.storage
-        .from(BUCKET_NAME)
-        .list(companyFolder, {
-          limit: 100,
-          sortBy: { column: "created_at", order: "desc" }
-        });
+      const collected: Array<{ name: string; path: string; size: number; created_at: string | null; updated_at: string | null }> = [];
 
-      if (error) {
-        return new Response(JSON.stringify({ success: false, error: error.message }), {
-          status: 500,
-          headers: { ...corsHeaders, "Content-Type": "application/json" }
-        });
-      }
+      const scanFolder = async (prefix: string, depth: number) => {
+        if (depth > 4 || collected.length >= 100) return;
+        const { data, error } = await supabase.storage
+          .from(BUCKET_NAME)
+          .list(prefix, {
+            limit: 100,
+            sortBy: { column: "created_at", order: "desc" }
+          });
+        if (error || !Array.isArray(data)) return;
+
+        for (const item of data) {
+          if (!item || !item.name || item.name.startsWith(".")) continue;
+          const itemPath = `${prefix}/${item.name}`;
+          const isFolder = !item.id && !item.metadata;
+          if (isFolder) {
+            await scanFolder(itemPath, depth + 1);
+          } else {
+            collected.push({
+              name: item.name,
+              path: itemPath,
+              size: Number(item.metadata?.size || 0),
+              created_at: item.created_at || item.updated_at || null,
+              updated_at: item.updated_at || item.created_at || null
+            });
+          }
+        }
+      };
+
+      await scanFolder(companyFolder, 0);
+      collected.sort((a, b) => {
+        const ta = a.created_at ? new Date(a.created_at).getTime() : 0;
+        const tb = b.created_at ? new Date(b.created_at).getTime() : 0;
+        return tb - ta;
+      });
 
       return new Response(JSON.stringify({
         success: true,
-        files: data || [],
+        files: collected,
         folder: companyFolder,
         server_time: new Date().toISOString()
       }), {

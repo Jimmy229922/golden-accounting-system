@@ -31,8 +31,9 @@
                 <input id="confirmPassword" type="password" autocomplete="new-password">
             </div>
             <button type="submit" class="btn-primary" id="submitBtn" data-i18n="auth.loginBtn">دخول</button>
-            <div class="forgot-password-link" style="text-align: center; margin-top: 15px;">
+            <div class="forgot-password-link" style="text-align: center; margin-top: 15px; display: flex; flex-direction: column; gap: 10px; align-items: center;">
                 <a href="#" id="forgotPasswordBtn" style="color: #64748b; font-size: 13px; text-decoration: none;">هل نسيت كلمة المرور؟</a>
+                <button type="button" id="authRestoreBtn" class="btn-secondary" style="width: 100%; padding: 9px 12px; font-size: 13px; border-radius: 8px; cursor: pointer;" data-i18n="auth.restoreBackupBtn" hidden>استعادة نسخة احتياطية</button>
             </div>
             <div id="status" class="status"></div>
         </form>

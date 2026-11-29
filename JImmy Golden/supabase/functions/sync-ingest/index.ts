@@ -445,10 +445,12 @@ serve(async (req: Request) => {
         });
       }
 
+      const forceRebind = Boolean(payload.force);
       const result = await db`
         SELECT private.rebind_sync_stream(
           ${verifiedCompanyId}::uuid,
-          ${newStreamId}::uuid
+          ${newStreamId}::uuid,
+          ${forceRebind}::boolean
         ) AS res
       `;
 

@@ -873,6 +873,19 @@ function startBackgroundSyncEngine() {
             if (isSyncInProgress) return { success: true, inProgress: true, ...lastSyncStatus };
             isSyncInProgress = true;
             try {
+                const pendingRebindFlag = path.join(storageDir, 'pending_sync_rebind.flag');
+                if (fs.existsSync(pendingRebindFlag)) {
+                    const rebound = await syncEngineInstance.rebindStreamWithCloud(true);
+                    if (rebound && rebound.success) {
+                        syncEngineInstance.stateDb.prepare("DELETE FROM outbox_queue WHERE status = 'pending'").run();
+                        syncEngineInstance.setLastSeqNo(0);
+                        syncEngineInstance.stateDb.prepare('DELETE FROM shadow_parties').run();
+                        syncEngineInstance.stateDb.prepare('DELETE FROM shadow_ledger').run();
+                        syncEngineInstance.stateDb.prepare("DELETE FROM sync_meta WHERE key = 'last_data_signature'").run();
+                        try { fs.unlinkSync(pendingRebindFlag); } catch (_) {}
+                    }
+                }
+
                 let dispatchResult = null;
                 if (syncEngineInstance.hasPendingOutbox()) {
                     dispatchResult = await syncEngineInstance.dispatchOutbox();

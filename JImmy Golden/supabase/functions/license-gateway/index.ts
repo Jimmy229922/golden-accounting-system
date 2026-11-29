@@ -68,6 +68,21 @@ function normalizeCode(code: string): string {
   return String(code || "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
 }
 
+function normalizeAllowedMachines(rec: Record<string, any>): string[] {
+  const list: string[] = [];
+  if (Array.isArray(rec?.allowed_machine_ids)) {
+    for (const item of rec.allowed_machine_ids) {
+      const m = String(item || "").trim();
+      if (m && !list.includes(m)) list.push(m);
+    }
+  }
+  const bound = String(rec?.bound_machine_id || "").trim();
+  if (bound && !list.includes(bound)) {
+    list.unshift(bound);
+  }
+  return list;
+}
+
 serve(async (req: Request) => {
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
@@ -142,6 +157,8 @@ serve(async (req: Request) => {
             company_activity: incomingActivity,
             machine_id: rawMachineId,
             bound_machine_id: rawMachineId,
+            allowed_machine_ids: [rawMachineId],
+            max_allowed_machines: 1,
             last_seen_machine_id: rawMachineId,
             license_status: "trial",
             trial_starts_at: now.toISOString(),
@@ -188,41 +205,49 @@ serve(async (req: Request) => {
           }
         } catch (_) {}
       } else {
-        const isLifetime = activeRec.license_status === "lifetime";
+        const maxAllowedMachines = Math.max(1, Number(activeRec.max_allowed_machines || 1));
+        const allowedMachines = normalizeAllowedMachines(activeRec);
+        const isMachineAuthorized = allowedMachines.includes(rawMachineId);
+        let machineAddedNow = false;
 
-        if (activeRec.bound_machine_id && activeRec.bound_machine_id !== rawMachineId) {
-          try {
-            const { data: tgCfg } = await supabase
-              .from("app_global_config")
-              .select("telegram_alerts_enabled, telegram_bot_token, telegram_chat_id")
-              .eq("id", 1)
-              .maybeSingle();
-            if (tgCfg?.telegram_alerts_enabled && tgCfg?.telegram_bot_token && tgCfg?.telegram_chat_id) {
-              const alertText =
-                `<b>🚨 تحذير أمني: محاولة فتح الترخيص على جهاز آخر</b>\n` +
-                `• الشركة: <b>${String(activeRec.company_name || companyId)}</b>\n` +
-                `• الجهاز المعتمد: <code>${activeRec.bound_machine_id}</code>\n` +
-                `• الجهاز المحاول: <code>${rawMachineId}</code>\n` +
-                `• الإصدار: v${desktopVersion}`;
-              fetch(`https://api.telegram.org/bot${tgCfg.telegram_bot_token}/sendMessage`, {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                  chat_id: tgCfg.telegram_chat_id,
-                  text: alertText,
-                  parse_mode: "HTML"
-                })
-              }).catch(() => {});
-            }
-          } catch (_) {}
-          return new Response(JSON.stringify({
-            success: false,
-            error: "UNAUTHORIZED_DEVICE",
-            message: "الترخيص مربوط بجهاز كمبيوتر آخر"
-          }), {
-            status: 403,
-            headers: { ...corsHeaders, "Content-Type": "application/json" }
-          });
+        if (!isMachineAuthorized) {
+          if (allowedMachines.length < maxAllowedMachines) {
+            allowedMachines.push(rawMachineId);
+            machineAddedNow = true;
+          } else {
+            try {
+              const { data: tgCfg } = await supabase
+                .from("app_global_config")
+                .select("telegram_alerts_enabled, telegram_bot_token, telegram_chat_id")
+                .eq("id", 1)
+                .maybeSingle();
+              if (tgCfg?.telegram_alerts_enabled && tgCfg?.telegram_bot_token && tgCfg?.telegram_chat_id) {
+                const alertText =
+                  `<b>🚨 تحذير أمني: محاولة فتح الترخيص على جهاز آخر</b>\n` +
+                  `• الشركة: <b>${String(activeRec.company_name || companyId)}</b>\n` +
+                  `• الأجهزة المعتمدة: <code>${allowedMachines.join(", ") || "—"}</code>\n` +
+                  `• الجهاز المحاول: <code>${rawMachineId}</code>\n` +
+                  `• الإصدار: v${desktopVersion}`;
+                fetch(`https://api.telegram.org/bot${tgCfg.telegram_bot_token}/sendMessage`, {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({
+                    chat_id: tgCfg.telegram_chat_id,
+                    text: alertText,
+                    parse_mode: "HTML"
+                  })
+                }).catch(() => {});
+              }
+            } catch (_) {}
+            return new Response(JSON.stringify({
+              success: false,
+              error: "UNAUTHORIZED_DEVICE",
+              message: "الترخيص مربوط بجهاز كمبيوتر آخر"
+            }), {
+              status: 403,
+              headers: { ...corsHeaders, "Content-Type": "application/json" }
+            });
+          }
         }
 
         const updates: Record<string, any> = {
@@ -248,6 +273,9 @@ serve(async (req: Request) => {
         if (!activeRec.bound_machine_id) {
           updates.bound_machine_id = rawMachineId;
         }
+        if (machineAddedNow || !Array.isArray(activeRec.allowed_machine_ids) || activeRec.allowed_machine_ids.length !== allowedMachines.length) {
+          updates.allowed_machine_ids = allowedMachines;
+        }
 
         const { data: updated, error: updErr } = await supabase
           .from("client_licenses")
@@ -259,6 +287,71 @@ serve(async (req: Request) => {
         if (!updErr && updated) {
           activeRec = updated;
         }
+
+        if (machineAddedNow && allowedMachines.length > 1) {
+          try {
+            const { data: tgCfg } = await supabase
+              .from("app_global_config")
+              .select("telegram_alerts_enabled, telegram_bot_token, telegram_chat_id")
+              .eq("id", 1)
+              .maybeSingle();
+            if (tgCfg?.telegram_alerts_enabled && tgCfg?.telegram_bot_token && tgCfg?.telegram_chat_id) {
+              const alertText =
+                `<b>💻 ربط جهاز إضافي مصرح به</b>\n` +
+                `• الشركة: <b>${String(activeRec.company_name || companyId)}</b>\n` +
+                `• الجهاز الجديد: <code>${rawMachineId}</code>\n` +
+                `• إجمالي الأجهزة: ${allowedMachines.length} / ${maxAllowedMachines}`;
+              fetch(`https://api.telegram.org/bot${tgCfg.telegram_bot_token}/sendMessage`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  chat_id: tgCfg.telegram_chat_id,
+                  text: alertText,
+                  parse_mode: "HTML"
+                })
+              }).catch(() => {});
+            }
+          } catch (_) {}
+        }
+      }
+
+      const syncDeviceId = String(body.device_id || "").trim();
+      const syncPublicKey = String(body.public_key || "").trim();
+      if (syncDeviceId && syncPublicKey) {
+        try {
+          const code = activeRec.company_id.replace(/-/g, "").slice(0, 8);
+          await supabase.from("mobile_companies").upsert({
+            id: activeRec.company_id,
+            code,
+            name: String(activeRec.company_name || "مؤسسة جديدة"),
+            currency_code: "EGP",
+            is_active: true
+          }, { onConflict: "id" });
+
+          const { data: existingDev } = await supabase
+            .from("mobile_devices")
+            .select("id, company_id, public_key")
+            .eq("id", syncDeviceId)
+            .maybeSingle();
+
+          const devName = String(body.device_name || "Windows-Desktop-POS").trim() || "Windows-Desktop-POS";
+          if (!existingDev) {
+            await supabase.from("mobile_devices").insert({
+              id: syncDeviceId,
+              company_id: activeRec.company_id,
+              device_name: devName,
+              public_key: syncPublicKey,
+              is_active: true,
+              last_heartbeat_at: new Date().toISOString()
+            });
+          } else if (existingDev.company_id === activeRec.company_id && existingDev.public_key === syncPublicKey) {
+            await supabase.from("mobile_devices").update({
+              device_name: devName,
+              is_active: true,
+              last_heartbeat_at: new Date().toISOString()
+            }).eq("id", syncDeviceId);
+          }
+        } catch (_) {}
       }
 
       const now = new Date();
@@ -331,6 +424,7 @@ serve(async (req: Request) => {
         read_only_mode: readOnlyMode,
         read_only_until: readOnlyUntilIso,
         max_desktop_users: Number(activeRec.max_desktop_users || 0),
+        max_allowed_machines: Math.max(1, Number(activeRec.max_allowed_machines || 1)),
         force_update_target: Boolean(activeRec.force_update_target),
         server_time: now.toISOString()
       }), {
@@ -451,6 +545,11 @@ serve(async (req: Request) => {
       const baseDate = currentExpiry > now ? currentExpiry : now;
       const newExpiry = new Date(baseDate.getTime() + 30 * 86400000);
 
+      const allowedMachines = normalizeAllowedMachines(licRec);
+      if (rawMachineId && !allowedMachines.includes(rawMachineId)) {
+        allowedMachines.push(rawMachineId);
+      }
+
       const { data: renewed, error: renewErr } = await supabase
         .from("client_licenses")
         .update({
@@ -458,6 +557,7 @@ serve(async (req: Request) => {
           expires_at: newExpiry.toISOString(),
           renew_count: (Number(licRec.renew_count) || 0) + 1,
           bound_machine_id: rawMachineId,
+          allowed_machine_ids: allowedMachines,
           last_seen_machine_id: rawMachineId,
           last_heartbeat_at: now.toISOString(),
           notes: `تجديد معتمد عبر license-gateway في ${now.toISOString()}`
@@ -570,6 +670,7 @@ serve(async (req: Request) => {
       let readOnlyMode = false;
       let readOnlyUntilIso = "";
       let maxDesktopUsers = 0;
+      let maxAllowedMachines = 1;
       let forceUpdateTarget = false;
       let pendingRemoteCommand: string | null = null;
       let licenseStatusOut = "";
@@ -577,12 +678,13 @@ serve(async (req: Request) => {
       if (companyId) {
         const { data: rec } = await supabase
           .from("client_licenses")
-          .select("id, custom_notice, license_status, read_only_until, max_desktop_users, force_update_target, remote_command")
+          .select("id, custom_notice, license_status, read_only_until, max_desktop_users, max_allowed_machines, force_update_target, remote_command")
           .eq("company_id", companyId)
           .maybeSingle();
         if (rec) {
           customNotice = String(rec.custom_notice || "");
           maxDesktopUsers = Number(rec.max_desktop_users || 0);
+          maxAllowedMachines = Math.max(1, Number(rec.max_allowed_machines || 1));
           forceUpdateTarget = Boolean(rec.force_update_target);
           pendingRemoteCommand = rec.remote_command ? String(rec.remote_command) : null;
           licenseStatusOut = String(rec.license_status || "");
@@ -625,6 +727,7 @@ serve(async (req: Request) => {
         read_only_until: readOnlyUntilIso,
         license_status: licenseStatusOut,
         max_desktop_users: maxDesktopUsers,
+        max_allowed_machines: maxAllowedMachines,
         force_update_target: forceUpdateTarget,
         remote_command: pendingRemoteCommand,
         server_time: nowIso

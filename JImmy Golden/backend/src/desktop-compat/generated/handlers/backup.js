@@ -52,6 +52,15 @@ function getBackupDeviceIdentity() {
     }
 }
 
+function isMultiDeviceAccount() {
+    try {
+        const row = db.prepare("SELECT value FROM settings WHERE key = 'max_allowed_machines' LIMIT 1").get();
+        return Number(row?.value || 1) > 1;
+    } catch (_) {
+        return false;
+    }
+}
+
 function getBackupCompanyId() {
     let companyId = process.env.COMPANY_ID;
     if (!companyId) {
@@ -466,6 +475,51 @@ async function listCloudBackups(options = {}) {
     }
 
     try {
+        try {
+            const { signPayload } = require('../sync/secureKeyStore');
+            const identity = getBackupDeviceIdentity();
+            if (identity && identity.privateKeyBase64) {
+                const companyId = getBackupCompanyId();
+                const gwPayload = JSON.stringify({ action: 'list' });
+                const signed = signPayload(identity.privateKeyBase64, companyId, gwPayload);
+                const gwUrl = `${config.projectUrl}/functions/v1/backup-gateway`;
+                const gwRes = await fetch(gwUrl, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-Device-Id': identity.deviceId,
+                        'X-Timestamp': signed.timestamp,
+                        'X-Nonce': signed.nonce,
+                        'X-Signature': signed.signatureBase64
+                    },
+                    body: gwPayload,
+                    signal: AbortSignal.timeout(10000)
+                });
+                if (gwRes.ok) {
+                    const gwData = await gwRes.json();
+                    if (gwData && gwData.success && Array.isArray(gwData.files)) {
+                        const files = gwData.files.map((item) => ({
+                            name: String(item?.name || ''),
+                            id: null,
+                            bucketId: config.bucketName,
+                            objectPath: String(item?.path || ''),
+                            size: Number.isFinite(Number(item?.size)) ? Number(item.size) : null,
+                            createdAt: item?.created_at || null,
+                            updatedAt: item?.updated_at || item?.created_at || null,
+                            lastAccessedAt: null
+                        })).filter((f) => f.name && f.objectPath);
+
+                        return {
+                            success: true,
+                            bucketName: config.bucketName,
+                            prefix: gwData.folder || `clients/${companyId}`,
+                            files
+                        };
+                    }
+                }
+            }
+        } catch (_) {}
+
         const limitRaw = Number(options.limit || 25);
         const limit = Number.isFinite(limitRaw) ? Math.min(Math.max(limitRaw, 1), 100) : 25;
         const customerCode = getCustomerCodeSegment(options.customerCode);
@@ -500,53 +554,48 @@ async function listCloudBackups(options = {}) {
             }
         };
 
-        let activePrefix = prefix;
-        let payload = await fetchFilesForPrefix(prefix);
-        if ((!payload || payload.length === 0) && !options.prefix) {
-            let legacyName = '';
-            try {
-                const row = db.prepare('SELECT value FROM settings WHERE key = ?').get('companyName');
-                legacyName = safePathSegment(row && row.value ? row.value : '', '');
-            } catch (_) {}
-            const legacyPrefix = normalizeCloudPrefix(`${config.cloudPrefix}/${legacyName || 'default-client'}`);
-            if (legacyPrefix !== prefix) {
-                const legacyPayload = await fetchFilesForPrefix(legacyPrefix);
-                if (legacyPayload && legacyPayload.length > 0) {
-                    payload = legacyPayload;
-                    activePrefix = legacyPrefix;
+        const collected = [];
+        const scanPrefix = async (searchPrefix, depth = 0) => {
+            if (depth > 4 || collected.length >= limit) return;
+            const entries = await fetchFilesForPrefix(searchPrefix);
+            if (!Array.isArray(entries)) return;
+            for (const item of entries) {
+                const name = String(item && item.name ? item.name : '');
+                if (!name || name.startsWith('.')) continue;
+                const fullPath = searchPrefix ? `${searchPrefix}/${name}` : name;
+                const isFolder = !item.id && !item.metadata;
+                if (isFolder) {
+                    await scanPrefix(fullPath, depth + 1);
+                } else {
+                    const metadataSize = item && item.metadata && Number.isFinite(Number(item.metadata.size))
+                        ? Number(item.metadata.size)
+                        : null;
+                    collected.push({
+                        name,
+                        id: item && item.id ? item.id : null,
+                        bucketId: item && item.bucket_id ? item.bucket_id : null,
+                        objectPath: fullPath,
+                        size: metadataSize,
+                        createdAt: item && item.created_at ? item.created_at : null,
+                        updatedAt: item && item.updated_at ? item.updated_at : null,
+                        lastAccessedAt: item && item.last_accessed_at ? item.last_accessed_at : null
+                    });
                 }
             }
-        }
+        };
 
-        if (payload === null) {
-            payload = [];
-        }
-
-        const files = Array.isArray(payload)
-            ? payload.map((item) => {
-                const fileName = String(item && item.name ? item.name : '');
-                const objectPath = activePrefix ? `${activePrefix}/${fileName}` : fileName;
-                const metadataSize = item && item.metadata && Number.isFinite(Number(item.metadata.size))
-                    ? Number(item.metadata.size)
-                    : null;
-                return {
-                    name: fileName,
-                    id: item && item.id ? item.id : null,
-                    bucketId: item && item.bucket_id ? item.bucket_id : null,
-                    objectPath,
-                    size: metadataSize,
-                    createdAt: item && item.created_at ? item.created_at : null,
-                    updatedAt: item && item.updated_at ? item.updated_at : null,
-                    lastAccessedAt: item && item.last_accessed_at ? item.last_accessed_at : null
-                };
-            })
-            : [];
+        await scanPrefix(prefix, 0);
+        collected.sort((a, b) => {
+            const ta = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+            const tb = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+            return tb - ta;
+        });
 
         return {
             success: true,
             bucketName: config.bucketName,
             prefix,
-            files
+            files: collected.slice(0, limit)
         };
     } catch (error) {
         return { success: false, error: error.message };
@@ -722,9 +771,53 @@ function verifyRestoreSourceIntegrity(sourcePath) {
     }
 }
 
+function cleanupRestoredEnvironmentState(dbFilePath, previousCompanyId) {
+    const dbDir = path.dirname(dbFilePath);
+    const dataDir = path.join(getProgramRootPath(), 'DATA');
+
+    cleanupFileSilently(`${dbFilePath}-wal`);
+    cleanupFileSilently(`${dbFilePath}-shm`);
+
+    let restoredCompanyId = '';
+    let probeDb = null;
+    try {
+        probeDb = new BetterSqlite3(dbFilePath);
+        const compRow = probeDb.prepare("SELECT value FROM settings WHERE key = 'company_id' LIMIT 1").get();
+        restoredCompanyId = compRow && compRow.value ? String(compRow.value).trim() : '';
+        probeDb.prepare(
+            "DELETE FROM settings WHERE key IN ('bound_machine_id', 'license_certificate', 'license_signature', 'license_last_verified_at', 'license_clock_marker', 'last_manual_backup_path')"
+        ).run();
+    } catch (_) {
+    } finally {
+        try {
+            if (probeDb) probeDb.close();
+        } catch (_) {}
+    }
+
+    const targetDirs = Array.from(new Set([dbDir, dataDir]));
+    for (const dir of targetDirs) {
+        cleanupFileSilently(path.join(dir, 'sync_state.db'));
+        cleanupFileSilently(path.join(dir, 'sync_state.db-wal'));
+        cleanupFileSilently(path.join(dir, 'sync_state.db-shm'));
+        if (previousCompanyId && restoredCompanyId && previousCompanyId !== restoredCompanyId) {
+            cleanupFileSilently(path.join(dir, 'device_sync_identity.json'));
+        }
+        try {
+            fs.mkdirSync(dir, { recursive: true });
+            fs.writeFileSync(path.join(dir, 'pending_sync_rebind.flag'), new Date().toISOString(), 'utf8');
+        } catch (_) {}
+    }
+}
+
 async function restoreDatabaseFromPath(sourcePath, dbFilePath) {
     let safetyPath = null;
     let dbWasClosed = false;
+    let previousCompanyId = '';
+
+    try {
+        const prevRow = db.prepare("SELECT value FROM settings WHERE key = 'company_id' LIMIT 1").get();
+        previousCompanyId = prevRow && prevRow.value ? String(prevRow.value).trim() : '';
+    } catch (_) {}
 
     const integrityResult = verifyRestoreSourceIntegrity(sourcePath);
     if (!integrityResult.valid) {
@@ -745,7 +838,10 @@ async function restoreDatabaseFromPath(sourcePath, dbFilePath) {
         // Replace the live database with the selected backup
         db.close();
         dbWasClosed = true;
+        cleanupFileSilently(`${dbFilePath}-wal`);
+        cleanupFileSilently(`${dbFilePath}-shm`);
         fs.copyFileSync(sourcePath, dbFilePath);
+        cleanupRestoredEnvironmentState(dbFilePath, previousCompanyId);
 
         return { success: true, safetyBackup: safetyPath, needsRestart: true };
     } catch (error) {
@@ -764,6 +860,64 @@ async function restoreDatabaseFromPath(sourcePath, dbFilePath) {
             needsRestart: dbWasClosed
         };
     }
+}
+
+let isRestoreAuthHandlersRegistered = false;
+
+function registerRestoreAuthHandlers() {
+    if (isRestoreAuthHandlersRegistered) {
+        return;
+    }
+    isRestoreAuthHandlersRegistered = true;
+
+    const dbFilePath = db.name || path.join(app.getPath('userData'), 'accounting.db');
+
+    if (typeof ipcMain.removeHandler === 'function') {
+        ipcMain.removeHandler('restore-database');
+    }
+    ipcMain.handle('restore-database', async () => {
+        try {
+            const { canceled, filePaths } = await dialog.showOpenDialog({
+                title: 'استعادة نسخة احتياطية',
+                filters: [{ name: 'SQLite Database', extensions: ['db'] }],
+                properties: ['openFile']
+            });
+
+            if (canceled || !filePaths || filePaths.length === 0) {
+                return { success: false, canceled: true };
+            }
+
+            const sourcePath = filePaths[0];
+            const restoreResult = await restoreDatabaseFromPath(sourcePath, dbFilePath);
+            if (!restoreResult.success) {
+                return restoreResult;
+            }
+
+            return {
+                success: true,
+                restoredFrom: sourcePath,
+                safetyBackup: restoreResult.safetyBackup,
+                needsRestart: true
+            };
+        } catch (error) {
+            console.error('[restore-database] error:', error);
+            return { success: false, error: error.message };
+        }
+    });
+
+    if (typeof ipcMain.removeHandler === 'function') {
+        ipcMain.removeHandler('restart-app');
+    }
+    ipcMain.handle('restart-app', () => {
+        try {
+            app.relaunch();
+            app.quit();
+            return { success: true };
+        } catch (error) {
+            console.error('[restart-app] Error:', error);
+            return { success: false, error: error.message };
+        }
+    });
 }
 
 function register() {
@@ -875,6 +1029,7 @@ function register() {
             databasePath: dbFilePath,
             backupRootPath: getSharedBackupRootPath(),
             cloudConfigured: Boolean(config.enabled),
+            multiDeviceEnabled: isMultiDeviceAccount(),
             cloudBucketName: config.bucketName || '',
             cloudPrefix: config.cloudPrefix || '',
             lastManualBackupPath: savedStatus.last_manual_backup_path || '',
@@ -941,10 +1096,16 @@ function register() {
     });
 
     ipcMain.handle('list-cloud-backups', async (event, payload = {}) => {
+        if (!isMultiDeviceAccount()) {
+            return { success: false, error: 'هذه الميزة غير مفعلة لهذا الحساب.' };
+        }
         return listCloudBackups(payload);
     });
 
     ipcMain.handle('restore-database-from-cloud', async (event, payload = {}) => {
+        if (!isMultiDeviceAccount()) {
+            return { success: false, error: 'هذه الميزة غير مفعلة لهذا الحساب.' };
+        }
         const objectPath = String(payload.objectPath || '').trim();
         if (!objectPath) {
             return { success: false, error: 'Cloud backup object path is required.' };
@@ -970,46 +1131,7 @@ function register() {
         };
     });
 
-    ipcMain.handle('restore-database', async () => {
-        try {
-            const { canceled, filePaths } = await dialog.showOpenDialog({
-                title: 'Restore backup',
-                filters: [{ name: 'SQLite Database', extensions: ['db'] }],
-                properties: ['openFile']
-            });
-
-            if (canceled || !filePaths || filePaths.length === 0) {
-                return { success: false, canceled: true };
-            }
-
-            const sourcePath = filePaths[0];
-            const restoreResult = await restoreDatabaseFromPath(sourcePath, dbFilePath);
-            if (!restoreResult.success) {
-                return restoreResult;
-            }
-
-            return {
-                success: true,
-                restoredFrom: sourcePath,
-                safetyBackup: restoreResult.safetyBackup,
-                needsRestart: true
-            };
-        } catch (error) {
-            console.error('[restore-database] error:', error);
-            return { success: false, error: error.message };
-        }
-    });
-
-    ipcMain.handle('restart-app', () => {
-        try {
-            app.relaunch();
-            app.quit();
-            return { success: true };
-        } catch (error) {
-            console.error('[restart-app] Error:', error);
-            return { success: false, error: error.message };
-        }
-    });
+    registerRestoreAuthHandlers();
 }
 
-module.exports = { register };
+module.exports = { register, registerRestoreAuthHandlers };

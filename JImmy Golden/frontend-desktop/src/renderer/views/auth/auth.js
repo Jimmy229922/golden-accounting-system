@@ -15,6 +15,25 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (authState.dom.passwordToggleBtn) {
         authState.dom.passwordToggleBtn.addEventListener('click', togglePasswordVisibility);
     }
+    const authRestoreBtn = document.getElementById('authRestoreBtn');
+    if (authRestoreBtn) {
+        authRestoreBtn.addEventListener('click', handlePreLoginRestore);
+        try {
+            if (window.electronAPI && typeof window.electronAPI.getClientRuntimeMeta === 'function') {
+                const res = await window.electronAPI.getClientRuntimeMeta();
+                const runtimeMeta = res?.meta || res;
+                if (Number(runtimeMeta?.maxAllowedMachines || 1) > 1) {
+                    authRestoreBtn.hidden = false;
+                }
+            }
+        } catch (_) {}
+        document.addEventListener('keydown', (e) => {
+            if (e.ctrlKey && e.shiftKey && String(e.key || '').toLowerCase() === 'r') {
+                e.preventDefault();
+                authRestoreBtn.hidden = false;
+            }
+        });
+    }
     initRecoveryFlow();
 
     await initAuthMode();
@@ -43,6 +62,29 @@ async function initAuthMode() {
     } catch (_) {
         authUi.applyMode(authState, 'setup', t);
         authUi.setStatus(authState, t('auth.errors.authCheckFailed', 'تعذر قراءة حالة الحساب. أنشئ حساب جديد للمتابعة.'), 'error');
+    }
+}
+
+async function handlePreLoginRestore() {
+    if (!window.electronAPI || typeof window.electronAPI.restoreDatabase !== 'function') {
+        return;
+    }
+    const btn = document.getElementById('authRestoreBtn');
+    if (btn) btn.disabled = true;
+    try {
+        const result = await window.electronAPI.restoreDatabase();
+        if (result && result.success) {
+            authUi.setStatus(authState, t('settings.status.restoreSuccessRestart', 'تم الاستعادة بنجاح. سيتم إعادة تشغيل النظام الآن لعرض البيانات.'), 'success');
+            if (typeof window.electronAPI.restartApp === 'function') {
+                await window.electronAPI.restartApp();
+            }
+        } else if (result && !result.canceled) {
+            authUi.setStatus(authState, result.error || 'تعذر استعادة النسخة الاحتياطية.', 'error');
+        }
+    } catch (_) {
+        authUi.setStatus(authState, 'حدث خطأ أثناء استعادة النسخة الاحتياطية.', 'error');
+    } finally {
+        if (btn) btn.disabled = false;
     }
 }
 

@@ -990,13 +990,14 @@ class SyncEngine {
         }
     }
 
-    async rebindStreamWithCloud() {
+    async rebindStreamWithCloud(force = false) {
         if (!this.keyStore || !this.edgeFunctionUrl) return null;
         try {
-            const newStreamId = this.getStreamId();
+            const newStreamId = this.getOrCreateStreamId();
             const payload = {
                 mode: 'rebind_stream',
-                new_stream_id: newStreamId
+                new_stream_id: newStreamId,
+                force: Boolean(force)
             };
             const bodyStr = JSON.stringify(payload);
             const signed = this.keyStore.sign(bodyStr);
