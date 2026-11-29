@@ -28,6 +28,10 @@ captures/
 .DS_Store
 Thumbs.db
 
+
+.main_source_backup/
+
+
 # Logs
 npm-debug.log*
 yarn-debug.log*
