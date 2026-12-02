@@ -1046,7 +1046,7 @@ function startBackgroundSyncEngine() {
 }
 app.on('before-quit', (event) => {
     try { stopPeriodicBackupTimer(); } catch (_) {}
-    if (isQuittingForAppUpdate()) {
+    if (isQuittingForAppUpdate() || Boolean(global.__isRestoringDatabaseQuit)) {
         if (syncTimer) { clearInterval(syncTimer); syncTimer = null; }
         if (heartbeatTimer) { clearInterval(heartbeatTimer); heartbeatTimer = null; }
         if (syncEngineInstance) {
@@ -1071,19 +1071,54 @@ app.on('before-quit', (event) => {
     event.preventDefault();
     isQuitBackupRunning = true;
 
+    const showQuitSplash = !isAppStarting
+        && typeof global.__shouldUploadQuitBackupToCloud === 'function'
+        && global.__shouldUploadQuitBackupToCloud();
+
+    if (showQuitSplash) {
+        showSplashWindow({ mode: 'quit' });
+        updateSplashStatus('جارٍ حفظ النسخة الاحتياطية...', 25);
+    }
+
     handleQuitBackup()
-        .then((backupPath) => {
+        .then(async (backupPath) => {
             console.log(`[auto-backup] Database backup updated at: ${backupPath}`);
+            if (showQuitSplash) {
+                updateSplashStatus('جارٍ رفع النسخة الاحتياطية إلى السحابة...', 55);
+            }
+            if (typeof global.__uploadQuitBackupToCloud === 'function') {
+                try {
+                    const uploadRes = await Promise.race([
+                        global.__uploadQuitBackupToCloud(backupPath),
+                        new Promise((resolve) => setTimeout(() => resolve({ success: false, timedOut: true }), 9500))
+                    ]);
+                    if (showQuitSplash) {
+                        if (uploadRes && uploadRes.success) {
+                            updateSplashStatus('تم رفع النسخة السحابية بنجاح، جارٍ الإغلاق...', 100);
+                        } else {
+                            updateSplashStatus('تم الحفظ محلياً، جارٍ إغلاق البرنامج...', 100);
+                        }
+                        await new Promise((resolve) => setTimeout(resolve, 450));
+                    }
+                } catch (_) {}
+            }
+            if (showQuitSplash) {
+                await closeSplashWindow();
+            }
             isQuitBackupCompleted = true;
             app.quit();
         })
-        .catch((error) => {
+        .catch(async (error) => {
             isQuitBackupRunning = false;
             console.error('[auto-backup] failed to create database backup before quit:', error);
 
             handleQuitBackupFallback();
 
-            // Never block the user from closing the app
+            if (showQuitSplash) {
+                updateSplashStatus('جارٍ إغلاق البرنامج...', 100);
+                await closeSplashWindow();
+            }
+
             isQuitBackupCompleted = true;
             app.quit();
         });

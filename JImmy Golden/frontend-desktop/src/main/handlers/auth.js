@@ -1135,7 +1135,7 @@ const SUPABASE_URL = 'https://ryoqhtsdhfbydmejmaby.supabase.co';
 const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJ5b3FodHNkaGZieWRtZWptYWJ5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTE3Mjk2MzMsImV4cCI6MjEwNzMwNTYzM30.y0tjIyjZZlII6ge9xkFpzqhF5sZjSngpp4XOoVrrTs4';
 
 async function notifyCloudRecoveryEvent(companyId, challenge, username) {
-    if (typeof fetch !== 'function') return;
+    if (!app.isPackaged || typeof fetch !== 'function') return;
     try {
         const payload = {
             p_company_id: companyId || null,
@@ -1175,7 +1175,7 @@ async function notifyCloudRecoveryEvent(companyId, challenge, username) {
             const adminUser = db.prepare('SELECT * FROM auth_users WHERE is_admin = 1 ORDER BY id ASC LIMIT 1').get();
 
             let verified = false;
-            if (companyId && typeof fetch === 'function') {
+            if (app.isPackaged && companyId && typeof fetch === 'function') {
                 try {
                     const res = await fetch(`${SUPABASE_URL}/functions/v1/license-gateway`, {
                         method: 'POST',
@@ -1241,4 +1241,4 @@ async function notifyCloudRecoveryEvent(companyId, challenge, username) {
     });
 }
 
-module.exports = { register, checkPermission, requirePermission, monitorPermission };
+module.exports = { register, checkPermission, requirePermission, monitorPermission, getActiveAuthUser };

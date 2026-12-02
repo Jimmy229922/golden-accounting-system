@@ -1092,6 +1092,131 @@ async function applyClientRuntimeMeta(meta) {
     }
 }
 
+const SHELL_DISMISSED_CLOUD_BACKUP_KEY = 'golden_dismissed_cloud_backup_path';
+
+function renderPeerActiveBanner(activePeers = []) {
+    const existing = document.getElementById('shellPeerActiveBanner');
+    if (!Array.isArray(activePeers) || activePeers.length === 0) {
+        if (existing) existing.remove();
+        return;
+    }
+    if (existing) existing.remove();
+    const navHost = document.getElementById('shellNav');
+    if (!navHost) return;
+
+    const peerLabel = activePeers
+        .map((p) => String(p?.device_name || 'جهاز آخر').trim())
+        .filter(Boolean)
+        .join('، ');
+    const template = t('shellSync.peerActiveBanner', 'تنبيه: البرنامج مفتوح حالياً على جهاز آخر ({device}) — يُرجى التنسيق قبل تسجيل تعديلات جديدة.');
+    const text = template.replace('{device}', peerLabel || 'جهاز آخر');
+
+    const bar = document.createElement('div');
+    bar.id = 'shellPeerActiveBanner';
+    bar.setAttribute('dir', 'rtl');
+    bar.style.cssText = 'background:linear-gradient(90deg,rgba(15,118,110,0.95),rgba(13,148,136,0.95));border-bottom:1px solid rgba(45,212,191,0.45);color:#f0fdfa;padding:7px 18px;display:flex;align-items:center;justify-content:center;gap:10px;font-size:0.84rem;font-weight:700;z-index:58;';
+    bar.innerHTML = `<span>🟢 ${escapeShellHtml(text)}</span>`;
+    navHost.insertAdjacentElement('afterend', bar);
+}
+
+function renderNewerCloudBackupBanner(latestBackup, hasNewerPeerBackup) {
+    const existing = document.getElementById('shellNewerBackupBanner');
+    let dismissedPath = '';
+    try {
+        dismissedPath = sessionStorage.getItem(SHELL_DISMISSED_CLOUD_BACKUP_KEY) || '';
+    } catch (_) {}
+
+    if (!hasNewerPeerBackup || !latestBackup || !latestBackup.objectPath || latestBackup.objectPath === dismissedPath) {
+        if (existing) existing.remove();
+        return;
+    }
+    if (existing) existing.remove();
+    const anchor = document.getElementById('shellPeerActiveBanner') || document.getElementById('shellNav');
+    if (!anchor) return;
+
+    const deviceLabel = String(latestBackup.deviceName || 'جهاز آخر').trim();
+    const userLabel = String(latestBackup.uploadedBy || 'مستخدم آخر').trim();
+    const timeStr = formatShellNotifyTime(latestBackup.createdAt);
+    const noteStr = latestBackup.note && latestBackup.trigger !== 'auto_quit'
+        ? ` (${latestBackup.note.length > 40 ? `${latestBackup.note.slice(0, 40)}...` : latestBackup.note})`
+        : '';
+    const template = t('shellSync.newerBackupBanner', 'توجد نسخة سحابية أحدث مرفوعة من جهاز ({device}) بواسطة ({user}) — يُنصح باستعادتها قبل بدء العمل.');
+    const baseText = template.replace('{device}', deviceLabel).replace('{user}', userLabel);
+    const fullText = `${baseText}${noteStr}${timeStr ? ` • ${timeStr}` : ''}`;
+
+    const bar = document.createElement('div');
+    bar.id = 'shellNewerBackupBanner';
+    bar.setAttribute('dir', 'rtl');
+    bar.style.cssText = 'background:linear-gradient(90deg,#0369a1,#1d4ed8);border-bottom:1px solid rgba(125,211,252,0.45);color:#ffffff;padding:8px 18px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;font-size:0.85rem;font-weight:700;z-index:59;';
+    bar.innerHTML = `
+        <span>☁️ ${escapeShellHtml(fullText)}</span>
+        <div style="display:flex;align-items:center;gap:8px;">
+            <button type="button" id="shellCloudRestoreNowBtn" style="background:#ffffff;color:#0369a1;border:none;border-radius:7px;padding:5px 13px;font-size:0.81rem;font-weight:700;cursor:pointer;white-space:nowrap;">${escapeShellHtml(t('shellSync.restoreNowBtn', 'استعادة الآن'))}</button>
+            <button type="button" id="shellCloudDismissBtn" style="background:rgba(255,255,255,0.16);color:#ffffff;border:1px solid rgba(255,255,255,0.35);border-radius:7px;padding:4px 10px;font-size:0.78rem;font-weight:600;cursor:pointer;white-space:nowrap;">${escapeShellHtml(t('shellSync.dismissBtn', 'تجاهل الآن'))}</button>
+        </div>
+    `;
+    anchor.insertAdjacentElement('afterend', bar);
+
+    bar.querySelector('#shellCloudDismissBtn')?.addEventListener('click', () => {
+        try {
+            sessionStorage.setItem(SHELL_DISMISSED_CLOUD_BACKUP_KEY, latestBackup.objectPath);
+        } catch (_) {}
+        bar.remove();
+    });
+
+    bar.querySelector('#shellCloudRestoreNowBtn')?.addEventListener('click', async () => {
+        const confirmFn = typeof window.showConfirmDialog === 'function'
+            ? window.showConfirmDialog
+            : (msg) => Promise.resolve(window.confirm(msg));
+        const ok = await confirmFn(t('settings.alerts.cloudRestoreConfirm', 'سيتم تحميل واستعادة هذه النسخة السحابية واستبدال البيانات الحالية ثم إعادة تشغيل النظام. هل تريد المتابعة؟'));
+        if (!ok) return;
+
+        const btn = bar.querySelector('#shellCloudRestoreNowBtn');
+        if (btn) {
+            btn.disabled = true;
+            btn.textContent = 'جاري الاستعادة...';
+        }
+        try {
+            const res = await window.electronAPI.restoreDatabaseFromCloud({ objectPath: latestBackup.objectPath });
+            if (res && res.success) {
+                await window.electronAPI.restartApp();
+                return;
+            }
+            if (window.toast && typeof window.toast.error === 'function') {
+                window.toast.error(res?.error || 'تعذر استعادة النسخة السحابية.');
+            }
+            if (res?.needsRestart) {
+                await window.electronAPI.restartApp();
+            }
+        } catch (err) {
+            if (window.toast && typeof window.toast.error === 'function') {
+                window.toast.error(err?.message || 'حدث خطأ أثناء الاستعادة السحابية.');
+            }
+        } finally {
+            if (btn) {
+                btn.disabled = false;
+                btn.textContent = t('shellSync.restoreNowBtn', 'استعادة الآن');
+            }
+        }
+    });
+}
+
+async function refreshCloudSyncBanners() {
+    try {
+        if (!window.electronAPI || typeof window.electronAPI.getCloudSyncStatus !== 'function') return;
+        const status = await window.electronAPI.getCloudSyncStatus();
+        if (!status || !status.enabled) {
+            renderPeerActiveBanner([]);
+            renderNewerCloudBackupBanner(null, false);
+            return;
+        }
+        if (status.success) {
+            renderPeerActiveBanner(status.activePeers || []);
+            renderNewerCloudBackupBanner(status.latestBackup || null, Boolean(status.hasNewerPeerBackup));
+        }
+    } catch (_) {}
+}
+
 async function initializeClientRuntimeMetaUI() {
     const api = window.electronAPI;
     if (!api || typeof api.getClientRuntimeMeta !== 'function') return;
@@ -1102,6 +1227,7 @@ async function initializeClientRuntimeMetaUI() {
                     const polled = await api.pollClientNotices();
                     if (polled && polled.success && polled.meta) {
                         await applyClientRuntimeMeta(polled.meta);
+                        await refreshCloudSyncBanners();
                         return;
                     }
                 }
@@ -1109,6 +1235,7 @@ async function initializeClientRuntimeMetaUI() {
                 if (localRes && localRes.success && localRes.meta) {
                     await applyClientRuntimeMeta(localRes.meta);
                 }
+                await refreshCloudSyncBanners();
             } catch (_) {}
         }, 25 * 1000);
     }
@@ -1123,5 +1250,6 @@ async function initializeClientRuntimeMetaUI() {
                 await applyClientRuntimeMeta(liveRes.meta);
             }
         }
+        await refreshCloudSyncBanners();
     } catch (_) {}
 }

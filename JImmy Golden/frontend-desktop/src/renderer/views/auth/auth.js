@@ -15,25 +15,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (authState.dom.passwordToggleBtn) {
         authState.dom.passwordToggleBtn.addEventListener('click', togglePasswordVisibility);
     }
-    const authRestoreBtn = document.getElementById('authRestoreBtn');
-    if (authRestoreBtn) {
-        authRestoreBtn.addEventListener('click', handlePreLoginRestore);
-        try {
-            if (window.electronAPI && typeof window.electronAPI.getClientRuntimeMeta === 'function') {
-                const res = await window.electronAPI.getClientRuntimeMeta();
-                const runtimeMeta = res?.meta || res;
-                if (Number(runtimeMeta?.maxAllowedMachines || 1) > 1) {
-                    authRestoreBtn.hidden = false;
-                }
-            }
-        } catch (_) {}
-        document.addEventListener('keydown', (e) => {
-            if (e.ctrlKey && e.shiftKey && String(e.key || '').toLowerCase() === 'r') {
-                e.preventDefault();
-                authRestoreBtn.hidden = false;
-            }
-        });
-    }
+    initPreLoginRestoreFlow();
     initRecoveryFlow();
 
     await initAuthMode();
@@ -65,24 +47,259 @@ async function initAuthMode() {
     }
 }
 
+let selectedAuthCloudPath = '';
+let canUsePreLoginCloudRestore = false;
+
+function setAuthRestoreModalStatus(message, type = 'info') {
+    const el = document.getElementById('authRestoreModalStatus');
+    if (!el) {
+        authUi.setStatus(authState, message, type);
+        return;
+    }
+    el.textContent = message || '';
+    el.className = 'status auth-restore-modal-status';
+    if (type === 'error') el.classList.add('error');
+    else if (type === 'success') el.classList.add('success');
+}
+
+function formatAuthBackupBytes(bytes) {
+    const n = Number(bytes);
+    if (!Number.isFinite(n) || n <= 0) return '';
+    if (n < 1024 * 1024) return `${Math.max(1, Math.round(n / 1024))} KB`;
+    return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function parseAuthBackupDateParts(item) {
+    const rawDate = item.createdAt || item.updatedAt;
+    if (rawDate) {
+        const d = new Date(rawDate);
+        if (!Number.isNaN(d.getTime())) {
+            const yyyy = d.getFullYear();
+            const mm = String(d.getMonth() + 1).padStart(2, '0');
+            const dd = String(d.getDate()).padStart(2, '0');
+            const hours24 = d.getHours();
+            const period = hours24 >= 12 ? 'م' : 'ص';
+            const hours12 = String(hours24 % 12 || 12).padStart(2, '0');
+            const min = String(d.getMinutes()).padStart(2, '0');
+            return {
+                datePart: `${yyyy}-${mm}-${dd}`,
+                timePart: `${hours12}:${min} ${period}`
+            };
+        }
+    }
+    return { datePart: item.name || '-', timePart: '' };
+}
+
+function openAuthRestoreModal() {
+    const modal = document.getElementById('authRestoreModal');
+    const authRestoreBtn = document.getElementById('authRestoreBtn');
+    const authCloudRestoreWrap = document.getElementById('authCloudRestoreWrap');
+    if (authRestoreBtn) {
+        authRestoreBtn.hidden = false;
+    }
+    if (!modal) {
+        handlePreLoginRestore();
+        return;
+    }
+    setAuthRestoreModalStatus('', 'info');
+    modal.style.display = 'flex';
+    if (authCloudRestoreWrap) {
+        authCloudRestoreWrap.hidden = !canUsePreLoginCloudRestore;
+        if (canUsePreLoginCloudRestore) {
+            loadPreLoginCloudBackups();
+        }
+    }
+}
+
+function closeAuthRestoreModal() {
+    const modal = document.getElementById('authRestoreModal');
+    if (modal) {
+        modal.style.display = 'none';
+    }
+}
+
+async function initPreLoginRestoreFlow() {
+    const authRestoreBtn = document.getElementById('authRestoreBtn');
+    const modal = document.getElementById('authRestoreModal');
+    const closeIconBtn = document.getElementById('closeAuthRestoreIconBtn');
+    const closeBtn = document.getElementById('closeAuthRestoreBtn');
+    const localModalBtn = document.getElementById('authLocalRestoreModalBtn');
+    const authCloudRestoreBtn = document.getElementById('authCloudRestoreBtn');
+    const authRefreshCloudBtn = document.getElementById('authRefreshCloudBtn');
+
+    if (authRestoreBtn) {
+        authRestoreBtn.hidden = true;
+        authRestoreBtn.addEventListener('click', openAuthRestoreModal);
+    }
+    if (closeIconBtn) closeIconBtn.addEventListener('click', closeAuthRestoreModal);
+    if (closeBtn) closeBtn.addEventListener('click', closeAuthRestoreModal);
+    if (modal) {
+        modal.addEventListener('click', (e) => {
+            if (e.target === modal) closeAuthRestoreModal();
+        });
+    }
+    if (localModalBtn) localModalBtn.addEventListener('click', handlePreLoginRestore);
+    if (authCloudRestoreBtn) authCloudRestoreBtn.addEventListener('click', handlePreLoginCloudRestore);
+    if (authRefreshCloudBtn) authRefreshCloudBtn.addEventListener('click', loadPreLoginCloudBackups);
+
+    try {
+        if (window.electronAPI && typeof window.electronAPI.getClientRuntimeMeta === 'function') {
+            const res = await window.electronAPI.getClientRuntimeMeta();
+            const runtimeMeta = res?.meta || res;
+            const isMultiDevice = Number(runtimeMeta?.maxAllowedMachines || 1) > 1;
+            canUsePreLoginCloudRestore = Boolean(runtimeMeta?.features?.cloud_backup) && isMultiDevice;
+        }
+    } catch (_) {
+        canUsePreLoginCloudRestore = false;
+    }
+
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && modal && modal.style.display === 'flex') {
+            closeAuthRestoreModal();
+            return;
+        }
+        if (e.ctrlKey && e.shiftKey && (e.code === 'KeyR' || String(e.key || '').toLowerCase() === 'r')) {
+            e.preventDefault();
+            openAuthRestoreModal();
+        }
+    });
+}
+
 async function handlePreLoginRestore() {
     if (!window.electronAPI || typeof window.electronAPI.restoreDatabase !== 'function') {
         return;
     }
-    const btn = document.getElementById('authRestoreBtn');
+    const btn = document.getElementById('authLocalRestoreModalBtn') || document.getElementById('authRestoreBtn');
     if (btn) btn.disabled = true;
     try {
         const result = await window.electronAPI.restoreDatabase();
         if (result && result.success) {
-            authUi.setStatus(authState, t('settings.status.restoreSuccessRestart', 'تم الاستعادة بنجاح. سيتم إعادة تشغيل النظام الآن لعرض البيانات.'), 'success');
+            setAuthRestoreModalStatus(t('settings.status.restoreSuccessRestart', 'تم الاستعادة بنجاح. سيتم إعادة تشغيل النظام الآن لعرض البيانات.'), 'success');
             if (typeof window.electronAPI.restartApp === 'function') {
                 await window.electronAPI.restartApp();
             }
         } else if (result && !result.canceled) {
-            authUi.setStatus(authState, result.error || 'تعذر استعادة النسخة الاحتياطية.', 'error');
+            setAuthRestoreModalStatus(result.error || 'تعذر استعادة النسخة الاحتياطية.', 'error');
         }
     } catch (_) {
-        authUi.setStatus(authState, 'حدث خطأ أثناء استعادة النسخة الاحتياطية.', 'error');
+        setAuthRestoreModalStatus('حدث خطأ أثناء استعادة النسخة الاحتياطية.', 'error');
+    } finally {
+        if (btn) btn.disabled = false;
+    }
+}
+
+async function loadPreLoginCloudBackups() {
+    const listEl = document.getElementById('authCloudBackupList');
+    const btn = document.getElementById('authCloudRestoreBtn');
+    if (!listEl || !window.electronAPI || typeof window.electronAPI.listCloudBackups !== 'function') {
+        return;
+    }
+    selectedAuthCloudPath = '';
+    listEl.innerHTML = `<div class="auth-cloud-empty">${t('auth.cloudRestoreLoading', 'جاري جلب النسخ السحابية...')}</div>`;
+    if (btn) btn.disabled = true;
+    try {
+        const res = await window.electronAPI.listCloudBackups({ limit: 25 });
+        const files = (res && res.success && Array.isArray(res.files)) ? res.files : [];
+        if (!files.length) {
+            listEl.innerHTML = `<div class="auth-cloud-empty">${t('auth.cloudRestoreEmpty', 'لا توجد نسخ سحابية متاحة')}</div>`;
+            return;
+        }
+        listEl.innerHTML = '';
+        files.forEach((f, idx) => {
+            const objectPath = String(f.objectPath || '');
+            const itemBtn = document.createElement('button');
+            itemBtn.type = 'button';
+            itemBtn.className = 'auth-cloud-item' + (idx === 0 ? ' is-selected' : '');
+            itemBtn.dataset.path = objectPath;
+
+            const { datePart, timePart } = parseAuthBackupDateParts(f);
+            const sizeLabel = formatAuthBackupBytes(f.size);
+
+            const topRow = document.createElement('div');
+            topRow.className = 'auth-cloud-item-top';
+
+            const dtWrap = document.createElement('span');
+            dtWrap.className = 'auth-cloud-item-datetime';
+            const dateSpan = document.createElement('span');
+            dateSpan.className = 'auth-cloud-item-date';
+            dateSpan.textContent = datePart;
+            dtWrap.appendChild(dateSpan);
+            if (timePart) {
+                const sepSpan = document.createElement('span');
+                sepSpan.textContent = `• ${timePart}`;
+                dtWrap.appendChild(sepSpan);
+            }
+            topRow.appendChild(dtWrap);
+
+            const badgesWrap = document.createElement('span');
+            badgesWrap.className = 'auth-cloud-item-badges';
+            if (f.trigger === 'auto_quit') {
+                const autoBadge = document.createElement('span');
+                autoBadge.className = 'auth-cloud-badge is-auto';
+                autoBadge.textContent = 'تلقائي';
+                badgesWrap.appendChild(autoBadge);
+            }
+            if (sizeLabel) {
+                const szBadge = document.createElement('span');
+                szBadge.className = 'auth-cloud-badge';
+                szBadge.textContent = sizeLabel;
+                badgesWrap.appendChild(szBadge);
+            }
+            topRow.appendChild(badgesWrap);
+            itemBtn.appendChild(topRow);
+
+            const subParts = [];
+            if (f.deviceName) subParts.push(`الجهاز: ${f.deviceName}`);
+            if (f.uploadedBy) subParts.push(`المستخدم: ${f.uploadedBy}`);
+            if (f.note && f.trigger !== 'auto_quit') subParts.push(f.note);
+            if (subParts.length > 0) {
+                const subRow = document.createElement('div');
+                subRow.className = 'auth-cloud-item-sub';
+                subRow.textContent = subParts.join(' • ');
+                itemBtn.appendChild(subRow);
+            }
+
+            itemBtn.addEventListener('click', () => {
+                selectedAuthCloudPath = objectPath;
+                listEl.querySelectorAll('.auth-cloud-item').forEach((el) => el.classList.remove('is-selected'));
+                itemBtn.classList.add('is-selected');
+                if (btn) btn.disabled = !selectedAuthCloudPath;
+            });
+
+            if (idx === 0) {
+                selectedAuthCloudPath = objectPath;
+            }
+            listEl.appendChild(itemBtn);
+        });
+        if (btn) btn.disabled = !selectedAuthCloudPath;
+    } catch (_) {
+        listEl.innerHTML = `<div class="auth-cloud-empty">${t('auth.cloudRestoreEmpty', 'لا توجد نسخ سحابية متاحة')}</div>`;
+    }
+}
+
+async function handlePreLoginCloudRestore() {
+    const btn = document.getElementById('authCloudRestoreBtn');
+    const objectPath = String(selectedAuthCloudPath || '').trim();
+    if (!objectPath || !window.electronAPI || typeof window.electronAPI.restoreDatabaseFromCloud !== 'function') {
+        return;
+    }
+    if (!window.confirm(t('settings.alerts.cloudRestoreConfirm', 'سيتم تحميل واستعادة هذه النسخة السحابية واستبدال البيانات الحالية ثم إعادة تشغيل النظام. هل تريد المتابعة؟'))) {
+        return;
+    }
+    if (btn) btn.disabled = true;
+    setAuthRestoreModalStatus(t('settings.status.restoring', 'جاري استعادة البيانات من النسخة المختارة...'), 'info');
+    try {
+        const result = await window.electronAPI.restoreDatabaseFromCloud({ objectPath });
+        if (result && result.success) {
+            setAuthRestoreModalStatus(t('settings.status.restoreSuccessRestart', 'تم الاستعادة بنجاح. سيتم إعادة تشغيل النظام الآن لعرض البيانات.'), 'success');
+            if (typeof window.electronAPI.restartApp === 'function') {
+                await window.electronAPI.restartApp();
+            }
+            return;
+        }
+        setAuthRestoreModalStatus(result?.error || 'تعذر استعادة النسخة السحابية.', 'error');
+    } catch (err) {
+        setAuthRestoreModalStatus(err?.message || 'حدث خطأ أثناء استعادة النسخة السحابية.', 'error');
     } finally {
         if (btn) btn.disabled = false;
     }

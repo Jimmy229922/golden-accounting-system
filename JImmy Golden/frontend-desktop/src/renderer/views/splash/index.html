@@ -160,7 +160,7 @@
             <img src="../../../main/assets/icon.ico" class="splash-logo" alt="Logo">
         </div>
         <h1 class="brand-title">المحاسب الذهبي</h1>
-        <p class="brand-subtitle">نظام الإدارة والمحاسبة المتكامل</p>
+        <p id="brandSubtitle" class="brand-subtitle">نظام الإدارة والمحاسبة المتكامل</p>
         <div class="progress-box">
             <div class="progress-track">
                 <div id="progressFill" class="progress-fill"></div>
@@ -177,9 +177,19 @@
             const fillEl = document.getElementById('progressFill');
             const statusEl = document.getElementById('statusText');
             const percentEl = document.getElementById('percentText');
+            const subtitleEl = document.getElementById('brandSubtitle');
             const cardEl = document.getElementById('splashCard');
+            const isQuitMode = new URLSearchParams(window.location.search).get('mode') === 'quit';
 
             let currentPercent = 0;
+
+            if (isQuitMode) {
+                if (subtitleEl) subtitleEl.textContent = 'حفظ ومزامنة النسخة الاحتياطية السحابية';
+                statusEl.textContent = 'جارٍ تجهيز النسخة الاحتياطية...';
+                currentPercent = 15;
+                fillEl.style.width = '15%';
+                percentEl.textContent = '15%';
+            }
 
             function updateProgress(status, percent) {
                 if (typeof percent === 'number') {
@@ -200,16 +210,18 @@
 
             if (window.electronAPI && typeof window.electronAPI.onSplashFinish === 'function') {
                 window.electronAPI.onSplashFinish(function() {
-                    updateProgress('جاهز للاستخدام', 100);
+                    updateProgress(isQuitMode ? null : 'جاهز للاستخدام', 100);
                     cardEl.classList.add('fade-out');
                 });
             }
 
             setTimeout(function() {
                 if (currentPercent < 100) {
-                    statusEl.textContent = 'جارٍ استكمال التجهيز والتحقق...';
+                    statusEl.textContent = isQuitMode
+                        ? 'جارٍ استكمال رفع النسخة للسحابة...'
+                        : 'جارٍ استكمال التجهيز والتحقق...';
                 }
-            }, 8000);
+            }, isQuitMode ? 5000 : 8000);
         })();
     </script>
 </body>

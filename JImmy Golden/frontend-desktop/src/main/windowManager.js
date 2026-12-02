@@ -11,6 +11,7 @@ let mainWindow = null;
 let inviteWindow = null;
 let authWindow = null;
 let splashWindow = null;
+let pendingSplashStatus = null;
 let inviteUnlocked = false;
 let authUnlocked = false;
 let isMainWindowClosingConfirmed = false;
@@ -43,11 +44,12 @@ function getDialogSize(baseWidth, baseHeight) {
     }
 }
 
-function showSplashWindow() {
+function showSplashWindow(options = {}) {
     if (splashWindow && !splashWindow.isDestroyed()) {
         return splashWindow;
     }
 
+    const mode = options && options.mode === 'quit' ? 'quit' : 'startup';
     splashWindow = new BrowserWindow({
         width: 480,
         height: 320,
@@ -71,6 +73,12 @@ function showSplashWindow() {
         }
     });
 
+    splashWindow.webContents.once('did-finish-load', () => {
+        if (pendingSplashStatus && splashWindow && !splashWindow.isDestroyed()) {
+            splashWindow.webContents.send('splash-status', pendingSplashStatus);
+        }
+    });
+
     setTimeout(() => {
         if (splashWindow && !splashWindow.isDestroyed() && !splashWindow.isVisible()) {
             splashWindow.show();
@@ -78,7 +86,8 @@ function showSplashWindow() {
     }, 1000);
 
     const splashPath = path.join(__dirname, '../renderer/views/splash/index.html');
-    splashWindow.loadFile(splashPath).catch((err) => {
+    const loadOptions = mode === 'quit' ? { query: { mode: 'quit' } } : undefined;
+    splashWindow.loadFile(splashPath, loadOptions).catch((err) => {
         console.error('Failed to load splash view:', err);
     });
 
@@ -86,12 +95,14 @@ function showSplashWindow() {
 }
 
 function updateSplashStatus(status, percent) {
+    pendingSplashStatus = { status, percent };
     if (splashWindow && !splashWindow.isDestroyed()) {
-        splashWindow.webContents.send('splash-status', { status, percent });
+        splashWindow.webContents.send('splash-status', pendingSplashStatus);
     }
 }
 
 function closeSplashWindow() {
+    pendingSplashStatus = null;
     return new Promise((resolve) => {
         if (!splashWindow || splashWindow.isDestroyed()) {
             splashWindow = null;
@@ -324,6 +335,18 @@ function createWindow() {
             `);
         } catch (error) {
             console.error('[auth] logout cleanup failed:', error);
+        }
+
+        const shouldShowCloudQuitSplash = typeof global.__shouldUploadQuitBackupToCloud === 'function'
+            && global.__shouldUploadQuitBackupToCloud();
+        if (shouldShowCloudQuitSplash) {
+            try {
+                if (mainWindow && !mainWindow.isDestroyed()) {
+                    mainWindow.hide();
+                }
+            } catch (_) {}
+            showSplashWindow({ mode: 'quit' });
+            updateSplashStatus('جارٍ تجهيز النسخة الاحتياطية...', 20);
         }
 
         isMainWindowClosingConfirmed = true;

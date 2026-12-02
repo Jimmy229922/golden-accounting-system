@@ -8,7 +8,7 @@
             background: #f3f4f6;
             padding: 12px;
             font-family: "Segoe UI", Tahoma, sans-serif;
-            overflow: hidden;
+            overflow-y: auto;
         }
 
         .auth-card {
@@ -565,4 +565,244 @@
 .recovery-modal-actions .btn-primary:hover {
     background: linear-gradient(135deg, #3b82f6, #2563eb);
     box-shadow: 0 6px 20px rgba(59, 130, 246, 0.5);
+}
+
+.auth-restore-local-btn[hidden],
+.auth-cloud-restore-wrap[hidden] {
+    display: none !important;
+}
+
+.auth-restore-local-btn {
+    background: #f1f5f9;
+    border: 1px solid #cbd5e1;
+    color: #1e293b;
+    font-weight: 600;
+}
+
+[data-theme="dark"] .auth-restore-local-btn {
+    background: #1e293b;
+    border: 1px solid #334155;
+    color: #e2e8f0;
+}
+
+.auth-restore-modal-card {
+    padding: 18px 20px;
+    max-height: calc(100vh - 28px);
+    display: flex;
+    flex-direction: column;
+}
+
+.auth-cloud-restore-wrap {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 6px;
+    padding-bottom: 12px;
+    margin-bottom: 10px;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.18);
+}
+
+.auth-cloud-restore-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.auth-cloud-restore-label {
+    font-size: 0.86rem;
+    font-weight: 600;
+    color: #cbd5e1;
+}
+
+.auth-cloud-refresh-btn {
+    width: 30px;
+    height: 28px;
+    border-radius: 7px;
+    border: 1px solid #334155;
+    background: #1e293b;
+    color: #cbd5e1;
+    font-size: 14px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.15s ease;
+}
+
+.auth-cloud-refresh-btn:hover {
+    background: #2563eb;
+    border-color: #3b82f6;
+    color: #ffffff;
+}
+
+.auth-cloud-list {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    max-height: 170px;
+    overflow-y: auto;
+    background: #090f1d;
+    border: 1px solid #1e293b;
+    border-radius: 9px;
+    padding: 6px;
+}
+
+.auth-cloud-list::-webkit-scrollbar {
+    width: 6px;
+}
+
+.auth-cloud-list::-webkit-scrollbar-thumb {
+    background: #334155;
+    border-radius: 6px;
+}
+
+.auth-cloud-empty {
+    padding: 16px 10px;
+    text-align: center;
+    font-size: 0.83rem;
+    color: #94a3b8;
+}
+
+.auth-cloud-item {
+    width: 100%;
+    flex: 0 0 auto;
+    text-align: right;
+    background: rgba(30, 41, 59, 0.45);
+    border: 1px solid rgba(51, 65, 85, 0.7);
+    border-radius: 7px;
+    padding: 8px 10px;
+    color: #e2e8f0;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    transition: all 0.14s ease;
+    font-family: inherit;
+}
+
+.auth-cloud-item:hover {
+    background: rgba(37, 99, 235, 0.16);
+    border-color: rgba(59, 130, 246, 0.55);
+}
+
+.auth-cloud-item.is-selected {
+    background: rgba(2, 132, 199, 0.24);
+    border-color: #38bdf8;
+    box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.3);
+}
+
+.auth-cloud-item-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.auth-cloud-item-datetime {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: #f8fafc;
+}
+
+.auth-cloud-item-date {
+    direction: ltr;
+    unicode-bidi: isolate;
+    font-family: 'Consolas', 'Segoe UI', sans-serif;
+}
+
+.auth-cloud-item-badges {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    flex-shrink: 0;
+}
+
+.auth-cloud-badge {
+    font-size: 0.7rem;
+    padding: 1px 6px;
+    border-radius: 5px;
+    background: rgba(148, 163, 184, 0.15);
+    color: #cbd5e1;
+    direction: ltr;
+    unicode-bidi: isolate;
+}
+
+.auth-cloud-badge.is-auto {
+    background: rgba(56, 189, 248, 0.18);
+    color: #7dd3fc;
+    direction: rtl;
+}
+
+.auth-cloud-item-sub {
+    font-size: 0.75rem;
+    color: #94a3b8;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.auth-cloud-restore-btn {
+    width: 100%;
+    padding: 9px 12px;
+    font-size: 0.88rem;
+    font-weight: 700;
+    border: none;
+    border-radius: 8px;
+    cursor: pointer;
+    background: linear-gradient(135deg, #0284c7, #0369a1);
+    color: #ffffff;
+    transition: opacity 0.15s ease;
+}
+
+.auth-cloud-restore-btn:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+}
+
+.auth-local-restore-section {
+    width: 100%;
+    margin-top: 2px;
+}
+
+.auth-local-restore-modal-btn {
+    width: 100%;
+    padding: 9px 12px;
+    font-size: 0.86rem;
+    font-weight: 600;
+    border-radius: 8px;
+    border: 1px solid #334155;
+    background: #1e293b;
+    color: #f1f5f9;
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+
+.auth-local-restore-modal-btn:hover {
+    background: #334155;
+    border-color: #475569;
+}
+
+.auth-local-restore-modal-btn:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+.auth-restore-modal-status {
+    color: #cbd5e1;
+    min-height: 18px;
+    margin-top: 8px;
+    font-size: 0.82rem;
+}
+
+.auth-restore-modal-status.error {
+    color: #f87171;
+}
+
+.auth-restore-modal-status.success {
+    color: #34d399;
 }

@@ -1,1 +1,1260 @@
-function _0x59e6(_0x3258b1, _0xd3db23) { _0x3258b1 = _0x3258b1 - 0x9f; const _0x17f44e = _0x17f4(); let _0x59e669 = _0x17f44e[_0x3258b1]; if (_0x59e6['luMfJt'] === undefined) { var _0x310ded = function (_0x47af56) { const _0x46c14c = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+/='; let _0x240f9c = '', _0x285998 = ''; for (let _0x228977 = 0x0, _0x5c877c, _0x340ea7, _0x4a7607 = 0x0; _0x340ea7 = _0x47af56['charAt'](_0x4a7607++); ~_0x340ea7 && (_0x5c877c = _0x228977 % 0x4 ? _0x5c877c * 0x40 + _0x340ea7 : _0x340ea7, _0x228977++ % 0x4) ? _0x240f9c += String['fromCharCode'](0xff & _0x5c877c >> (-0x2 * _0x228977 & 0x6)) : 0x0) { _0x340ea7 = _0x46c14c['indexOf'](_0x340ea7); } for (let _0x2b77e4 = 0x0, _0x318fd3 = _0x240f9c['length']; _0x2b77e4 < _0x318fd3; _0x2b77e4++) { _0x285998 += '%' + ('00' + _0x240f9c['charCodeAt'](_0x2b77e4)['toString'](0x10))['slice'](-0x2); } return decodeURIComponent(_0x285998); }; _0x59e6['JkQkTV'] = _0x310ded, _0x59e6['WquKlv'] = {}, _0x59e6['luMfJt'] = !![]; } const _0x45f88c = _0x17f44e[0x0]; _0x59e6['GiobWj'] !== _0x45f88c && (_0x59e6['WquKlv'] = {}, _0x59e6['GiobWj'] = _0x45f88c); const _0x58ca6f = _0x59e6['WquKlv'][_0x3258b1]; return _0x58ca6f === undefined ? (_0x59e669 = _0x59e6['JkQkTV'](_0x59e669), _0x59e6['WquKlv'][_0x3258b1] = _0x59e669) : _0x59e669 = _0x58ca6f, _0x59e669; } const _0x2c70e5 = _0x59e6; (function (_0x44f33e, _0x59323d) { const _0xf4305d = _0x59e6, _0x2aa91d = _0x44f33e(); while (!![]) { try { const _0x580e3a = -parseInt(_0xf4305d(0xad)) / 0x1 + parseInt(_0xf4305d(0xe1)) / 0x2 * (-parseInt(_0xf4305d(0x109)) / 0x3) + -parseInt(_0xf4305d(0xbc)) / 0x4 * (-parseInt(_0xf4305d(0xb8)) / 0x5) + -parseInt(_0xf4305d(0x147)) / 0x6 * (parseInt(_0xf4305d(0x116)) / 0x7) + -parseInt(_0xf4305d(0x16d)) / 0x8 + parseInt(_0xf4305d(0xc5)) / 0x9 * (-parseInt(_0xf4305d(0xf1)) / 0xa) + parseInt(_0xf4305d(0x16f)) / 0xb; if (_0x580e3a === _0x59323d) break; else _0x2aa91d['push'](_0x2aa91d['shift']()); } catch (_0x3bb338) { _0x2aa91d['push'](_0x2aa91d['shift']()); } } }(_0x17f4, 0x9c998)); const { ipcMain, dialog, app, safeStorage } = require(_0x2c70e5(0xd6)), fs = require('fs'), path = require(_0x2c70e5(0x12f)), BetterSqlite3 = require(_0x2c70e5(0xe5)), { db } = require(_0x2c70e5(0xc6)), { hasFeature } = require(_0x2c70e5(0xee)), { getCustomStoragePaths, saveCustomStoragePaths } = require(_0x2c70e5(0x144)), BACKUP_FOLDER_NAME = _0x2c70e5(0x14b), MANUAL_BACKUP_FILE_PREFIX = _0x2c70e5(0xec), CLOUD_BACKUP_FILE_PREFIX = _0x2c70e5(0x155), LOCAL_BACKUP_FILE_TAG = _0x2c70e5(0x12c), CLOUD_BACKUP_FILE_TAG = 'cloud', DEFAULT_SUPABASE_BUCKET = 'client-backups', DEFAULT_CLOUD_PREFIX = _0x2c70e5(0x12d), DEFAULT_MAX_UPLOAD_BYTES = 0x32 * 0x400 * 0x400, PORTABLE_ROOT_FOLDER = _0x2c70e5(0x12b), PORTABLE_MARKER_FILE = _0x2c70e5(0xed); function getProgramRootPath() { const _0xf2f6c9 = _0x2c70e5, _0x285998 = (process.env.ACCOUNTING_SYSTEM_ROOT || '')[_0xf2f6c9(0xaa)](); if (_0x285998) return path['normalize'](_0x285998); if (app[_0xf2f6c9(0xb2)]) { try { const _0x5c877c = path[_0xf2f6c9(0x167)](path[_0xf2f6c9(0x16a)](process[_0xf2f6c9(0x161)]), PORTABLE_MARKER_FILE); if (fs['existsSync'](_0x5c877c)) { const _0x340ea7 = fs[_0xf2f6c9(0x11f)](_0x5c877c, 'utf8')[_0xf2f6c9(0xaa)](); if (_0x340ea7) return path['normalize'](_0x340ea7); } } catch (_0x4a7607) { } const _0x228977 = path[_0xf2f6c9(0x170)](process['execPath'])[_0xf2f6c9(0x13b)]; return path[_0xf2f6c9(0x167)](_0x228977, PORTABLE_ROOT_FOLDER); } return path[_0xf2f6c9(0x152)](__dirname, _0xf2f6c9(0x10f), PORTABLE_ROOT_FOLDER); } function getBackupDeviceIdentity() { const _0x37af62 = _0x2c70e5; try { const { loadOrCreateDeviceIdentity: _0x2b77e4 } = require(_0x37af62(0xfa)), _0x318fd3 = path[_0x37af62(0x167)](getProgramRootPath(), _0x37af62(0x119)); return _0x2b77e4(_0x318fd3, safeStorage); } catch (_0x244329) { return null; } } function isMultiDeviceAccount() { const _0x4cf8d8 = _0x2c70e5; try { const _0x531488 = db[_0x4cf8d8(0xa2)](_0x4cf8d8(0x130))[_0x4cf8d8(0x133)](); return Number(_0x531488?.[_0x4cf8d8(0xca)] || 0x1) > 0x1; } catch (_0x14ecad) { return ![]; } } function getBackupCompanyId() { const _0x20975d = _0x2c70e5; let _0x5da691 = process.env.COMPANY_ID; if (!_0x5da691) try { const _0xe19bcf = db[_0x20975d(0xa2)](_0x20975d(0xa0))[_0x20975d(0x133)](); if (_0xe19bcf && _0xe19bcf[_0x20975d(0xca)]) _0x5da691 = String(_0xe19bcf[_0x20975d(0xca)])['trim'](); } catch (_0x102181) { } return _0x5da691 || _0x20975d(0xdb); } function getSharedBackupRootPath() { const _0x4af1f5 = _0x2c70e5, _0x6938e2 = getCustomStoragePaths(), _0x20fd58 = _0x6938e2['backupDir'] || path[_0x4af1f5(0x167)](getProgramRootPath(), BACKUP_FOLDER_NAME); return fs[_0x4af1f5(0xd1)](_0x20fd58, { 'recursive': !![] }), _0x20fd58; } function normalizeSupabaseBaseUrl(_0xa978ad) { const _0x46b359 = _0x2c70e5; let _0x476579 = String(_0xa978ad || '')[_0x46b359(0xaa)](); if (!_0x476579) return ''; return _0x476579 = _0x476579[_0x46b359(0x131)](/\/+$/, ''), _0x476579 = _0x476579[_0x46b359(0x131)](/\/rest\/v1$/i, ''), _0x476579; } function safePathSegment(_0x1da6ed, _0x12091c) { const _0x3aac2b = _0x2c70e5, _0x31c038 = String(_0x1da6ed || '')[_0x3aac2b(0xaa)]()[_0x3aac2b(0xd5)]()[_0x3aac2b(0x131)](/[^a-z0-9_-]+/g, '-')[_0x3aac2b(0x131)](/-+/g, '-')[_0x3aac2b(0x131)](/^-+|-+$/g, ''); return _0x31c038 || _0x12091c; } function normalizeCloudPrefix(_0x5184a8) { const _0x4b4317 = _0x2c70e5, _0x1f4516 = String(_0x5184a8 || '')[_0x4b4317(0xaa)](); if (!_0x1f4516) return DEFAULT_CLOUD_PREFIX; const _0x261df0 = _0x1f4516[_0x4b4317(0x10e)]('/')[_0x4b4317(0x13c)](_0x4770d8 => safePathSegment(_0x4770d8, ''))['filter'](Boolean); return _0x261df0['length'] ? _0x261df0[_0x4b4317(0x167)]('/') : DEFAULT_CLOUD_PREFIX; } function encodeStoragePath(_0x1c3977) { const _0x4be2cb = _0x2c70e5; return String(_0x1c3977 || '')[_0x4be2cb(0x10e)]('/')[_0x4be2cb(0x101)](Boolean)[_0x4be2cb(0x13c)](_0x139566 => encodeURIComponent(_0x139566))['join']('/'); } function formatTimestampForFileName(_0x1adc25) { const _0x2181cd = _0x2c70e5, _0x526727 = String(_0x1adc25['getFullYear']()), _0x2e38de = String(_0x1adc25[_0x2181cd(0x154)]() + 0x1)[_0x2181cd(0x110)](0x2, '0'), _0xc71114 = String(_0x1adc25[_0x2181cd(0x11b)]())[_0x2181cd(0x110)](0x2, '0'), _0x1253e5 = String(_0x1adc25[_0x2181cd(0xe2)]())[_0x2181cd(0x110)](0x2, '0'), _0x1d8137 = String(_0x1adc25[_0x2181cd(0x114)]())[_0x2181cd(0x110)](0x2, '0'), _0x4ba8e5 = String(_0x1adc25[_0x2181cd(0x15d)]())[_0x2181cd(0x110)](0x2, '0'), _0x325d7d = String(_0x1adc25['getMilliseconds']())['padStart'](0x3, '0'); return _0x526727 + '-' + _0x2e38de + '-' + _0xc71114 + '_' + _0x1253e5 + '-' + _0x1d8137 + '-' + _0x4ba8e5 + '-' + _0x325d7d; } function buildBackupFileName(_0x411f0f, _0x20e987, _0x3257c0 = new Date()) { const _0x3287dc = _0x2c70e5; return _0x411f0f + '-' + formatTimestampForFileName(_0x3257c0) + '-' + _0x20e987 + _0x3287dc(0xdf); } function normalizeCredentialValue(_0x2a6fc5) { const _0x3a8534 = _0x2c70e5, _0x111937 = String(_0x2a6fc5 || '')[_0x3a8534(0xaa)]()[_0x3a8534(0x131)](/^["'`]+|["'`]+$/g, '')['trim'](); if (!_0x111937) return ''; if (_0x111937[_0x3a8534(0x156)]('[') || _0x111937['includes'](']')) return ''; return _0x111937; } function readSupabaseCredentialsFromMarkdown(_0x5e94dd) { const _0x13c0ee = String(_0x5e94dd || ''), _0x12644c = _0x55f717 => { const _0x3aa4c5 = _0x59e6; for (const _0x259620 of _0x55f717) { const _0x185e76 = _0x13c0ee[_0x3aa4c5(0x121)](_0x259620); if (_0x185e76 && _0x185e76[0x1]) { const _0x8bb5e4 = normalizeCredentialValue(_0x185e76[0x1]); if (_0x8bb5e4) return _0x8bb5e4; } } return ''; }; return { 'projectUrl': _0x12644c([/^\s*SUPABASE_URL\s*[:=]\s*(.+)\s*$/im, /^\s*SUPABASE_PROJECT_URL\s*[:=]\s*(.+)\s*$/im, /^\s*[-*]?\s*Project URL\s*:\s*(.+)\s*$/im]), 'serviceKey': _0x12644c([/^\s*SUPABASE_SECRET_KEY\s*[:=]\s*(.+)\s*$/im, /^\s*SUPABASE_SERVICE_ROLE_KEY\s*[:=]\s*(.+)\s*$/im, /^\s*[-*]?\s*Secret key\s*:\s*(.+)\s*$/im, /^\s*[-*]?\s*Legacy service_role key\s*:\s*(.+)\s*$/im]), 'bucketName': _0x12644c([/^\s*SUPABASE_BACKUP_BUCKET\s*[:=]\s*(.+)\s*$/im, /^\s*[-*]?\s*Bucket\s*:\s*(.+)\s*$/im]), 'cloudPrefix': _0x12644c([/^\s*SUPABASE_BACKUP_PREFIX\s*[:=]\s*(.+)\s*$/im, /^\s*[-*]?\s*Prefix\s*:\s*(.+)\s*$/im]), 'maxUploadBytes': _0x12644c([/^\s*SUPABASE_MAX_UPLOAD_BYTES\s*[:=]\s*(.+)\s*$/im, /^\s*[-*]?\s*Max Upload Bytes\s*:\s*(.+)\s*$/im]) }; } function getProgramRootPathForCredentials() { const _0x2c2026 = _0x2c70e5, _0x29473e = (process.env.ACCOUNTING_SYSTEM_ROOT || '')[_0x2c2026(0xaa)](); if (_0x29473e) return path[_0x2c2026(0xd2)](_0x29473e); if (app[_0x2c2026(0xb2)]) { try { const _0x17d37d = path[_0x2c2026(0x167)](path[_0x2c2026(0x16a)](process[_0x2c2026(0x161)]), PORTABLE_MARKER_FILE); if (fs[_0x2c2026(0xb0)](_0x17d37d)) { const _0x38b7bc = fs['readFileSync'](_0x17d37d, _0x2c2026(0xf7))['trim'](); if (_0x38b7bc) return path['normalize'](_0x38b7bc); } } catch (_0x5b3c22) { } const _0x342688 = path[_0x2c2026(0x170)](process[_0x2c2026(0x161)])[_0x2c2026(0x13b)]; return path[_0x2c2026(0x167)](_0x342688, PORTABLE_ROOT_FOLDER); } return path[_0x2c2026(0x152)](__dirname, _0x2c2026(0x10f), PORTABLE_ROOT_FOLDER); } function loadSupabaseLocalCredentials() { const _0x5d8431 = _0x2c70e5, _0x150096 = { 'projectUrl': '', 'serviceKey': '', 'bucketName': '', 'cloudPrefix': '', 'maxUploadBytes': '' }, _0x480142 = [path[_0x5d8431(0x167)](getProgramRootPathForCredentials(), _0x5d8431(0x13e)), path[_0x5d8431(0x167)](app['getPath'](_0x5d8431(0x16b)), _0x5d8431(0x13e)), path[_0x5d8431(0x167)](path['resolve'](__dirname, _0x5d8431(0x132)), _0x5d8431(0x13e)), path['join'](path[_0x5d8431(0x152)](__dirname, _0x5d8431(0x10f)), _0x5d8431(0x13e)), path[_0x5d8431(0x167)](path[_0x5d8431(0x16a)](process[_0x5d8431(0x161)]), _0x5d8431(0x13e)), process[_0x5d8431(0x15a)] ? path[_0x5d8431(0x167)](process[_0x5d8431(0x15a)], _0x5d8431(0x13e)) : '', path[_0x5d8431(0x167)](process[_0x5d8431(0xc1)](), _0x5d8431(0x13e))][_0x5d8431(0x101)](Boolean); for (const _0x52e9d1 of _0x480142) { try { if (!fs[_0x5d8431(0xb0)](_0x52e9d1)) continue; const _0x24491b = fs[_0x5d8431(0x11f)](_0x52e9d1, 'utf8'), _0x2e65ba = readSupabaseCredentialsFromMarkdown(_0x24491b); if (_0x2e65ba[_0x5d8431(0xfe)] || _0x2e65ba[_0x5d8431(0xc3)] || _0x2e65ba['bucketName'] || _0x2e65ba[_0x5d8431(0x136)] || _0x2e65ba[_0x5d8431(0x11a)]) return _0x2e65ba; } catch (_0x4be8a7) { } } return _0x150096; } function getSupabaseConfig() { const _0x56eb1b = _0x2c70e5, _0x427a28 = loadSupabaseLocalCredentials(); let _0x55596a = process.env.SUPABASE_URL || process.env.SUPABASE_PROJECT_URL || _0x427a28[_0x56eb1b(0xfe)] || ''; (!_0x55596a || _0x55596a[_0x56eb1b(0x156)](_0x56eb1b(0xb7))) && (_0x55596a = 'https://ryoqhtsdhfbydmejmaby.supabase.co'); const _0xbc651c = normalizeSupabaseBaseUrl(_0x55596a); let _0x1b7c8d = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || _0x427a28[_0x56eb1b(0xc3)] || ''; (!_0x1b7c8d || _0x1b7c8d[_0x56eb1b(0x106)](_0x56eb1b(0x13f))) && (_0x1b7c8d = _0x56eb1b(0x16c)); const _0xd9b24e = String(_0x1b7c8d)[_0x56eb1b(0xaa)](), _0x2fff58 = String(process.env.SUPABASE_BACKUP_BUCKET || _0x427a28[_0x56eb1b(0x125)] || DEFAULT_SUPABASE_BUCKET)[_0x56eb1b(0xaa)](), _0xcc41d1 = normalizeCloudPrefix(process.env.SUPABASE_BACKUP_PREFIX || _0x427a28[_0x56eb1b(0x136)] || DEFAULT_CLOUD_PREFIX), _0x59a535 = Number(process.env.SUPABASE_MAX_UPLOAD_BYTES || _0x427a28[_0x56eb1b(0x11a)] || DEFAULT_MAX_UPLOAD_BYTES), _0x297d48 = Number[_0x56eb1b(0xdd)](_0x59a535) && _0x59a535 > 0x0 ? _0x59a535 : DEFAULT_MAX_UPLOAD_BYTES, _0x655bba = Boolean(_0xbc651c && _0xd9b24e && _0x2fff58) && hasFeature(db, _0x56eb1b(0xf3)); return { 'enabled': _0x655bba, 'projectUrl': _0xbc651c, 'serviceKey': _0xd9b24e, 'bucketName': _0x2fff58, 'cloudPrefix': _0xcc41d1, 'maxUploadBytes': _0x297d48, 'storageBaseUrl': _0xbc651c ? _0xbc651c + _0x56eb1b(0x13d) : '' }; } function _0x17f4() { const _0x4deb9b = ['lxjLC3rVCMuT', 'lxDHBa', 'ie1cks4', 'Dw5RBM93BG', 'z3DTzM5SD2rZEhz0yM5JzMvLEhu', 'mtbnCKLgD1e', 'Aw50zwDYAxr5x2nOzwnR', 'C2LNBMvKx3vYBa', '2kFyS9IQ2lNyP9IV2kKG2yByS9IU2kKG2kFyRDIQ2yRyP9I32yRyQq', 'mta5nJCXnKDTrKLvBq', 'CxvPDa', 'BgfZDf9Tyw51ywXFyMfJA3vWx3bHDgG', 'x190CMLNz2vYq2XVDwrcywnRDxboB3C', 'y2HVB3nLlwjHy2T1Cc1MB2XKzxi', 'y3DK', 'ChjHz21H', 'C2vYDMLJzuTLEq', 'z2v0lwjHy2T1Cc1ZDgf0DxmTC3vTBwfYEq', 'ourzELbrwa', 'lI4Vzgi', 'C3rYAw5NAwz5', 'rg93BMXVywrLzcbJBg91zcbIywnRDxaGAxmGzw1WDhKU', 'B3bLBKzPBgu', 'DMfSDwu', 'C3LUy19ZDgf0zs5KyG', 'BwvZC2fNzq', 'qMfJA3vWigzPBguGCgf0AcbPCYbYzxf1AxjLzc4', 'ChvZAa', 'z2v0rNvSBfLLyxi', 'B2jQzwn0ugf0Aa', 'BwTKAxjtEw5J', 'BM9YBwfSAxPL', 'y29TCgfUEu5HBwu', 'zw50CMLLCW', 'Dg9mB3DLCKnHC2u', 'zwXLy3rYB24', 'AxnbCNjHEq', 'BMv2zxi', 'D3jPDgvgAwXLu3LUyW', 'A2v5', 'nZe1nti2zdiTzJa1ys00ntHMltHJzJCTmtC5zwuXnZjHn2eX', 'yNvJA2v0x2LK', 'AxngAw5PDgu', 'BM93', 'lMrI', 'zgLZywjSzwq', 'ogPWEKHjqG', 'z2v0sg91CNm', 'Bwv0ywrHDge', 'DhjHBNnHy3rPB24', 'yMv0DgvYlxnXBgL0ztm', 'CMvZDg9Yzs1KyxrHyMfZzs1MCM9TlwnSB3vK', 'w2jHy2T1Cc1KyxrHyMfZzv0GzxjYB3i6', 'yMfJA3vWlwrHDgfIyxnL', 'BgLZDa', 'DgLTzw91Da', 'z2v0x3vWBg9Hzf91CMW', 'ywnJB3vUDgLUzY1Tyw51ywWTyMfJA3vW', 'yxbWx3jVB3rFCgf0Ac50Ehq', 'lI4VBgLJzw5ZzvnLCNzPy2u', 'ywnJB3vUDgLUzY5KyG', 'z2v0ugf0Aa', 'mZK4otyYmhbtv3Dnza', 'qMfJA3vWigzPBguGC2L6zsbLEgnLzwrZigXPBwL0icG', 'y2XVDwrFyMfJA3vW', 'C3rHDfn5BMm', 'w3jLC3rVCMuTzgf0ywjHC2vDihjVBgXIywnRigzHAwXLzdO', 'y3vZDg9TzxjdB2rL', 'DxrMoa', 'y3jLyxrLzf9HDa', 'ANnVBG', 'lI4VC3LUyY9Zzwn1CMvlzxLtDg9Yzq', '2k3zGDI4inMg2lpyRTIPinIN2k3yQTMk2kFyT9Mk2kK', 'y2XPzw50CY8', 'r2XVyMfSigzLDgnOigLZig5VDcbHDMfPBgfIBguGAw4GDgHPCYbYDw50Aw1LlG', 'ChjVAMvJDfvYBa', 'BgfZDf9JBg91zf9IywnRDxbFzxjYB3i', 'CMvSyxvUy2G', 'zMLSDgvY', 'l29IAMvJDc8', 'C2HVD1nHDMveAwfSB2C', 'lxnOBq', 'q2XVDwqGyMfJA3vWig9IAMvJDcbWyxrOigLZihjLCxvPCMvKlG', 'C3rHCNrZv2L0Aa', 'C3LUy19ZDgf0zs5KyI13ywW', 'y3jLyxrLzef0', 'odi4nJG3yun5sKLY', 'zxHWB3j0CW', 'C2LNBMf0DxjLqMfZzty0', 'y2XVC2u', '2yFySnMhinIN2ytzHDMk2llyQsdyUTMk2leG2yxzGDI52ytyQsdzHnMh2ldyPYdyP9Me2k3yS9IN2kGU', 'C3bSAxq', 'lI4VlI4VlI4VlI4', 'CgfKu3rHCNq', 'zMLSzxm', 'C2L6zq', 'z2v0vgLTzq', 'z2v0twLUDxrLCW', 'qMfJA3vWigzPBguGzg9LCYbUB3qGzxHPC3qU', 'mJfSzw9VDLG', 'zxjYB3i', 'Dw5SAw5Ru3LUyW', 'refuqq', 'Bwf4vxbSB2fKqNL0zxm', 'z2v0rgf0zq', 'u3vWywjHC2uGy2XVDwqGyMfJA3vWigLZig5VDcbJB25MAwD1CMvKlG', 'ue9tva', 'CMvTB3zLsgfUzgXLCG', 'CMvHzezPBgvtEw5J', 'yMfJA3vW', 'Bwf0y2G', 'l2z1BMn0Aw9UCY92ms9IywnRDxaTz2f0zxDHEq', 'C2XPy2u', 'revmrvrfiezst00GC2v0DgLUz3mGv0HfuKuGA2v5ieLoicGNyM91BMrFBwfJAgLUzv9PzcCSicDSAwnLBNnLx2nLCNrPzMLJyxrLjYWGj2XPy2vUC2vFC2LNBMf0DxjLjYWGj2XPy2vUC2vFBgfZDf92zxjPzMLLzf9HDcCSicDSAwnLBNnLx2nSB2nRx21HCMTLCICSicDSyxn0x21HBNvHBf9IywnRDxbFCgf0AcCP', 'yNvJA2v0tMfTzq', 'zw5HyMXLza', '2kFyRTIQ2leG2yxyRnMe2k8G2ylyP9I52k/yQsdyP9Me2kJzITIN2yByP9IQ', 'w3jLC3rVCMuTzgf0ywjHC2vDigvYCM9YoG', 'ufvu', 'zM9SzgvY', 'qvbqx0Pt', 'Bg9JywW', 'y2XPzw50CW', 'su5trvjuie9sifjfueXbq0uGsu5utYbZzxr0Aw5NCYaOA2v5lcb2ywX1zsKGvKfmvuvticG/lca/kq', 'Cgf0Aa', 'u0vmrunuihzHBhvLiezst00GC2v0DgLUz3mGv0HfuKuGA2v5id0Gj21HEf9HBgXVD2vKx21Hy2HPBMvZjYbmsu1jvcaX', 'CMvWBgfJzq', 'lI4VlI4VlI4', 'z2v0', 'BwLU', 'ywXS', 'y2XVDwrqCMvMAxG', 'ktOG', 'w3jLC3rHCNqTyxbWxsbfCNjVCJO', 'zgv2AwnLx3n5BMnFAwrLBNrPDhKUANnVBG', 'yxbWBgLJyxrPB24VB2n0zxqTC3rYzwfT', 'CM9VDa', 'BwfW', 'l3n0B3jHz2uVDJe', 'u1vqqujbu0vFte9dquXFq1jfrevoveLbtfmUBwq', 'C2jFC2vJCMv0x0z6mZLYDa', 'BgvUz3rO', 'zxHPDa', 'zNjVBq', 'BMfTzq', 'lI4VC3rVCMfNzvbHDgHZ', 'Dg9ju09tDhjPBMC', '2kFyRTIQ2leG2yxyRnMe2k8G2kFzHnMg2lpyRIdyP9Me2kFyRDIQ2yRyP9I32yRyQq', 'ndC3nJu0A2HABvnS', 'BgfZDf9Hy2nLC3nLzf9HDa', 'BgLZDc1JBg91zc1IywnRDxbZ', 'CMvZDg9Yzs1KyxrHyMfZzq', 'ueLd', 'BgfZDf9JBg91zf9IywnRDxbFyxq', 'u3vWywjHC2uGDxbSB2fKigzHAwXLzcaO', 'AgfUzgXL', 'C3rHDhvZvgv4Da', 'yxbWBgLJyxrPB24VANnVBG', 'r0vu', 'CMvZB2X2zq', 'zgv2AwnLswq', 'z2v0tw9UDgG', 'ywnJB3vUDgLUzY1JBg91zc1IywnRDxa', 'Aw5JBhvKzxm', 'CgvUzgLUz19ZEw5Jx3jLyMLUzc5MBgfN', 'DgLTzxn0yw1W', 'u0vmrunuihzHBhvLiezst00GC2v0DgLUz3mGv0HfuKuGA2v5id0Gj2nVBxbHBNLFAwqNieXjtuLuide', 'CMvZB3vYy2vZugf0Aa', 'C2HVD09Wzw5eAwfSB2C', 'u0vmrunuigTLEsWGDMfSDwuGrLjptsbZzxr0Aw5NCYbxsevsrsbRzxKGsu4Gka', 'z2v0u2vJB25KCW', 'BgLTAxq', 'y3jLyxrLrgLYzwn0B3j5', 'ChjLzML4', 'zxHLy1bHDgG', 'ChjPDMf0zuTLEujHC2u2na', 'qMfJA3vWigLUDgvNCML0EsbJAgvJAYbMywLSzwq6ia', 'CNvU', 'z2v0x2rVD25SB2fKx3vYBa', 'u0vmrunuihzHBhvLiezst00GC2v0DgLUz3mGv0HfuKuGA2v5id0GpW', 'AM9PBG', 'BgfZDf9JBg91zf9IywnRDxbFC3rHDhvZ', 'Bwf4', 'zgLYBMfTzq', 'DxnLCKrHDge', 'zxLkAgjhy2LpAuPjvxPjmu5PsxnjBLi1y0njnKLRCfHwq0O5lMv5sNbJm01Pt2LkEMryqMHzBuz6wLnjC0LUsMXAAuK2sw5knwiZrM9Kse5RyuDAAwvxuNrAv3b0wvDknuLPD2LJBtLZwLnjnKLTrNvImJrPtenkCfLyuwLpAKuZt1rfm01QAZjnEK1Zsw1wngndstznAKv3tNPnD05uwxPnmZaUEtb0AKL5ALPABeLjnMDLoxHRrNb6CwHgnxnAALnUz3bWnfHpB1zYCLrZna', 'ndGWoduXmNzKC2LtrW', 'C3rHDhvZ', 'mZm0nZqYotHzExn4EhC', 'CgfYC2u', 'Dgv4Da', 'CMvZDgfYDc1HCha', 'zNvUy3rPB24', 'y29WEuzPBgvtEw5J', 'u1fmAxrLierHDgfIyxnL', 'u0vmrunuihzHBhvLiezst00GC2v0DgLUz3mGv0HfuKuGA2v5id0Gj2nVBxbHBNLFAwqN', 'qMvHCMvYia', 'ChjLCgfYzq', 'DgvTCezPBgvqyxrO', 'qMfJA3vWigzPBguGDMfSAwrHDgLVBIbMywLSzwq6ia', 'C3vJy2vZCW', 'B3bLBKrPCMvJDg9YEq', 'C2fMzxr5qMfJA3vW', 'yNvJA2v0', 'Ahr0Ca', 'DhjPBq', 'DxbKyxrLzf9HDa', 'CM91BMq', 'nJa2mJC1ANjfuxb1', 'yxjYyxLcDwzMzxi', 'C3rVCMfNzujHC2vvCMW', 'zxHPC3rZu3LUyW', 'l29IAMvJDc9SAxn0lW', 'AxnqywnRywDLza']; _0x17f4 = function () { return _0x4deb9b; }; return _0x17f4(); } function getCustomerCodeSegment(_0x592a42) { const _0x1b7065 = _0x2c70e5, _0x90236d = safePathSegment(_0x592a42, ''); if (_0x90236d) return _0x90236d; try { const _0x474c11 = db[_0x1b7065(0xa2)](_0x1b7065(0xa0))[_0x1b7065(0x133)](); if (_0x474c11 && _0x474c11[_0x1b7065(0xca)] && String(_0x474c11[_0x1b7065(0xca)])[_0x1b7065(0xaa)]()) return safePathSegment(String(_0x474c11[_0x1b7065(0xca)])[_0x1b7065(0xaa)](), ''); const _0x585857 = db[_0x1b7065(0xa2)](_0x1b7065(0x166))[_0x1b7065(0x133)](_0x1b7065(0xd3)), _0x5db67f = safePathSegment(_0x585857 && _0x585857[_0x1b7065(0xca)] ? _0x585857[_0x1b7065(0xca)] : '', ''); if (_0x5db67f) return _0x5db67f; } catch (_0x1f2e3b) { } return 'default-client'; } function buildCloudObjectPath({ customerCode: _0x284fff, prefix: _0x2be693, fileName: _0x31729b, cloudPrefix: _0x4ded5f }) { const _0x59181c = _0x2c70e5, _0x5c7f7f = new Date(), _0x2950d7 = String(_0x5c7f7f[_0x59181c(0xcf)]()), _0x5a32e7 = String(_0x5c7f7f[_0x59181c(0x154)]() + 0x1)[_0x59181c(0x110)](0x2, '0'), _0x4b32c8 = String(_0x5c7f7f[_0x59181c(0x11b)]())[_0x59181c(0x110)](0x2, '0'), _0x525578 = normalizeCloudPrefix(_0x2be693 || _0x4ded5f || DEFAULT_CLOUD_PREFIX), _0x1d0487 = getCustomerCodeSegment(_0x284fff); return _0x525578 + '/' + _0x1d0487 + '/' + _0x2950d7 + '/' + _0x5a32e7 + '/' + _0x4b32c8 + '/' + _0x31729b; } async function uploadFileToSupabase(_0x2fa7f8, _0x2fc27a = {}) { const _0x3fee95 = _0x2c70e5, _0x4e98fd = getSupabaseConfig(); if (!_0x4e98fd[_0x3fee95(0x126)]) return { 'success': ![], 'disabled': !![], 'error': _0x3fee95(0x11c) }; if (typeof fetch !== _0x3fee95(0x173)) return { 'success': ![], 'error': _0x3fee95(0xfd) }; try { const _0x566a21 = fs[_0x3fee95(0xf4)](_0x2fa7f8); if (_0x566a21[_0x3fee95(0x112)] > _0x4e98fd[_0x3fee95(0x11a)]) return { 'success': ![], 'error': _0x3fee95(0xf2) + Math[_0x3fee95(0xac)](_0x4e98fd[_0x3fee95(0x11a)] / (0x400 * 0x400)) + _0x3fee95(0xb5) }; const _0x2a7780 = _0x2fc27a['fileName'] || path['basename'](_0x2fa7f8) || CLOUD_BACKUP_FILE_PREFIX + '-' + formatTimestampForFileName(new Date()) + _0x3fee95(0xdf), _0xcbb867 = _0x2fc27a[_0x3fee95(0xd0)] || buildCloudObjectPath({ 'customerCode': _0x2fc27a[_0x3fee95(0xf6)], 'prefix': _0x2fc27a[_0x3fee95(0x160)], 'fileName': _0x2a7780, 'cloudPrefix': _0x4e98fd[_0x3fee95(0x136)] }); let _0xf9e34d = null; try { const { signPayload: _0x85b22 } = require(_0x3fee95(0xfa)), _0x5a2c67 = getBackupDeviceIdentity(); if (_0x5a2c67 && _0x5a2c67[_0x3fee95(0x162)]) { const _0x22a126 = getBackupCompanyId(), _0x222f38 = JSON[_0x3fee95(0xc7)]({ 'action': _0x3fee95(0xeb), 'file_name': _0x2a7780 }), _0x3dd697 = _0x85b22(_0x5a2c67[_0x3fee95(0x162)], _0x22a126, _0x222f38), _0x4ad475 = _0x4e98fd[_0x3fee95(0xfe)] + _0x3fee95(0x122), _0x41dbb8 = await fetch(_0x4ad475, { 'method': _0x3fee95(0x11d), 'headers': { 'Content-Type': _0x3fee95(0x150), 'X-Device-Id': _0x5a2c67[_0x3fee95(0x153)], 'X-Timestamp': _0x3dd697['timestamp'], 'X-Nonce': _0x3dd697['nonce'], 'X-Signature': _0x3dd697[_0x3fee95(0x10b)] }, 'body': _0x222f38, 'signal': AbortSignal[_0x3fee95(0xea)](0x2710) }); if (_0x41dbb8['ok']) { const _0x171203 = await _0x41dbb8[_0x3fee95(0xf9)](); if (_0x171203 && _0x171203[_0x3fee95(0xba)]) { _0xf9e34d = fs['readFileSync'](_0x2fa7f8); const _0x514b9a = _0x171203[_0x3fee95(0xba)][_0x3fee95(0x106)](_0x3fee95(0xa9)) ? _0x171203[_0x3fee95(0xba)] : _0x4e98fd['projectUrl'] + _0x3fee95(0x13d) + _0x171203[_0x3fee95(0xba)], _0x4bd96b = await fetch(_0x514b9a, { 'method': _0x3fee95(0x129), 'headers': { 'Content-Type': _0x3fee95(0x13a) }, 'body': _0xf9e34d }); if (_0x4bd96b['ok']) return { 'success': !![], 'bucketName': _0x171203[_0x3fee95(0xa8)] || _0x4e98fd['bucketName'], 'objectPath': _0x171203[_0x3fee95(0x12f)], 'size': _0x566a21[_0x3fee95(0x112)], 'uploadedAt': new Date()[_0x3fee95(0x145)]() }; } } } } catch (_0x45532b) { } !_0xf9e34d && (_0xf9e34d = fs[_0x3fee95(0x11f)](_0x2fa7f8)); const _0x4994b8 = _0x4e98fd[_0x3fee95(0xaf)] + _0x3fee95(0x102) + encodeURIComponent(_0x4e98fd[_0x3fee95(0x125)]) + '/' + encodeStoragePath(_0xcbb867), _0x43350d = await fetch(_0x4994b8, { 'method': _0x3fee95(0x11d), 'headers': { 'Authorization': _0x3fee95(0xa1) + _0x4e98fd[_0x3fee95(0xc3)], 'apikey': _0x4e98fd[_0x3fee95(0xc3)], 'x-upsert': 'true', 'Content-Type': _0x3fee95(0x13a) }, 'body': _0xf9e34d }), _0x55f79e = await _0x43350d[_0x3fee95(0x171)](); if (!_0x43350d['ok']) return { 'success': ![], 'error': _0x3fee95(0x14d) + _0x43350d[_0x3fee95(0x16e)] + _0x3fee95(0x137) + (_0x55f79e || _0x43350d[_0x3fee95(0x14f)]) }; let _0x24d1fa = null; try { _0x24d1fa = _0x55f79e ? JSON[_0x3fee95(0x170)](_0x55f79e) : null; } catch (_0x4ddad7) { _0x24d1fa = null; } return { 'success': !![], 'bucketName': _0x4e98fd[_0x3fee95(0x125)], 'objectPath': _0xcbb867, 'size': _0x566a21['size'], 'uploadedAt': new Date()[_0x3fee95(0x145)](), 'payload': _0x24d1fa }; } catch (_0x2eb310) { return { 'success': ![], 'error': _0x2eb310[_0x3fee95(0xcc)] }; } } async function listCloudBackups(_0x2e1ca3 = {}) { const _0x194c90 = _0x2c70e5, _0x10a4b6 = getSupabaseConfig(); if (!_0x10a4b6['enabled']) return { 'success': ![], 'error': _0x194c90(0x11c) }; if (typeof fetch !== _0x194c90(0x173)) return { 'success': ![], 'error': _0x194c90(0xfd) }; try { try { const { signPayload: _0x5940df } = require('../sync/secureKeyStore'), _0x9375da = getBackupDeviceIdentity(); if (_0x9375da && _0x9375da[_0x194c90(0x162)]) { const _0x5685e4 = getBackupCompanyId(), _0x4dc399 = JSON[_0x194c90(0xc7)]({ 'action': _0x194c90(0xe9) }), _0x891461 = _0x5940df(_0x9375da[_0x194c90(0x162)], _0x5685e4, _0x4dc399), _0x4000d7 = _0x10a4b6[_0x194c90(0xfe)] + _0x194c90(0x122), _0x2a6225 = await fetch(_0x4000d7, { 'method': _0x194c90(0x11d), 'headers': { 'Content-Type': _0x194c90(0x150), 'X-Device-Id': _0x9375da[_0x194c90(0x153)], 'X-Timestamp': _0x891461[_0x194c90(0x158)], 'X-Nonce': _0x891461['nonce'], 'X-Signature': _0x891461[_0x194c90(0x10b)] }, 'body': _0x4dc399, 'signal': AbortSignal[_0x194c90(0xea)](0x2710) }); if (_0x2a6225['ok']) { const _0x34c1e9 = await _0x2a6225[_0x194c90(0xf9)](); if (_0x34c1e9 && _0x34c1e9[_0x194c90(0xa5)] && Array[_0x194c90(0xd7)](_0x34c1e9[_0x194c90(0x111)])) { const _0x4c474e = _0x34c1e9['files'][_0x194c90(0x13c)](_0x4a6290 => ({ 'name': String(_0x4a6290?.['name'] || ''), 'id': null, 'bucketId': _0x10a4b6[_0x194c90(0x125)], 'objectPath': String(_0x4a6290?.[_0x194c90(0x12f)] || ''), 'size': Number[_0x194c90(0xdd)](Number(_0x4a6290?.[_0x194c90(0x112)])) ? Number(_0x4a6290[_0x194c90(0x112)]) : null, 'createdAt': _0x4a6290?.['created_at'] || null, 'updatedAt': _0x4a6290?.[_0x194c90(0xab)] || _0x4a6290?.['created_at'] || null, 'lastAccessedAt': null }))[_0x194c90(0x101)](_0x1cf36c => _0x1cf36c[_0x194c90(0x143)] && _0x1cf36c['objectPath']); return { 'success': !![], 'bucketName': _0x10a4b6[_0x194c90(0x125)], 'prefix': _0x34c1e9[_0x194c90(0x12a)] || _0x194c90(0xfc) + _0x5685e4, 'files': _0x4c474e }; } } } } catch (_0x5377d1) { } const _0x204c41 = Number(_0x2e1ca3[_0x194c90(0x15e)] || 0x19), _0x59759e = Number[_0x194c90(0xdd)](_0x204c41) ? Math[_0x194c90(0x134)](Math[_0x194c90(0x169)](_0x204c41, 0x1), 0x64) : 0x19, _0x278143 = getCustomerCodeSegment(_0x2e1ca3[_0x194c90(0xf6)]), _0x568ec7 = normalizeCloudPrefix(_0x2e1ca3[_0x194c90(0x160)] || _0x10a4b6[_0x194c90(0x136)] + '/' + _0x278143), _0x49ffea = _0x10a4b6[_0x194c90(0xaf)] + _0x194c90(0xb1) + encodeURIComponent(_0x10a4b6[_0x194c90(0x125)]), _0x29608e = async _0x1a3835 => { const _0x25cee9 = _0x194c90; try { const _0x26d310 = await fetch(_0x49ffea, { 'method': _0x25cee9(0x11d), 'headers': { 'Authorization': _0x25cee9(0xa1) + _0x10a4b6[_0x25cee9(0xc3)], 'apikey': _0x10a4b6[_0x25cee9(0xc3)], 'Content-Type': 'application/json' }, 'body': JSON[_0x25cee9(0xc7)]({ 'prefix': _0x1a3835, 'limit': _0x59759e, 'offset': 0x0, 'sortBy': { 'column': _0x25cee9(0xf8), 'order': 'desc' } }) }); if (!_0x26d310['ok']) return null; const _0x4e35f1 = await _0x26d310['text'](); return _0x4e35f1 ? JSON[_0x25cee9(0x170)](_0x4e35f1) : []; } catch (_0x453d34) { return null; } }, _0x8af39c = [], _0x28c5c3 = async (_0x9795f8, _0xa049c5 = 0x0) => { const _0x38363a = _0x194c90; if (_0xa049c5 > 0x4 || _0x8af39c[_0x38363a(0x140)] >= _0x59759e) return; const _0x203495 = await _0x29608e(_0x9795f8); if (!Array[_0x38363a(0xd7)](_0x203495)) return; for (const _0xe574ef of _0x203495) { const _0x124ec0 = String(_0xe574ef && _0xe574ef[_0x38363a(0x143)] ? _0xe574ef[_0x38363a(0x143)] : ''); if (!_0x124ec0 || _0x124ec0['startsWith']('.')) continue; const _0x273bd1 = _0x9795f8 ? _0x9795f8 + '/' + _0x124ec0 : _0x124ec0, _0x1f8b63 = !_0xe574ef['id'] && !_0xe574ef[_0x38363a(0xe3)]; if (_0x1f8b63) await _0x28c5c3(_0x273bd1, _0xa049c5 + 0x1); else { const _0x1d0f32 = _0xe574ef && _0xe574ef[_0x38363a(0xe3)] && Number[_0x38363a(0xdd)](Number(_0xe574ef[_0x38363a(0xe3)][_0x38363a(0x112)])) ? Number(_0xe574ef['metadata'][_0x38363a(0x112)]) : null; _0x8af39c[_0x38363a(0xce)]({ 'name': _0x124ec0, 'id': _0xe574ef && _0xe574ef['id'] ? _0xe574ef['id'] : null, 'bucketId': _0xe574ef && _0xe574ef[_0x38363a(0xdc)] ? _0xe574ef[_0x38363a(0xdc)] : null, 'objectPath': _0x273bd1, 'size': _0x1d0f32, 'createdAt': _0xe574ef && _0xe574ef[_0x38363a(0xf8)] ? _0xe574ef[_0x38363a(0xf8)] : null, 'updatedAt': _0xe574ef && _0xe574ef[_0x38363a(0xab)] ? _0xe574ef[_0x38363a(0xab)] : null, 'lastAccessedAt': _0xe574ef && _0xe574ef[_0x38363a(0x148)] ? _0xe574ef['last_accessed_at'] : null }); } } }; return await _0x28c5c3(_0x568ec7, 0x0), _0x8af39c['sort']((_0x5b8acc, _0x5968ea) => { const _0x359637 = _0x194c90, _0x54b712 = _0x5b8acc['createdAt'] ? new Date(_0x5b8acc['createdAt'])['getTime']() : 0x0, _0x4f7058 = _0x5968ea[_0x359637(0x108)] ? new Date(_0x5968ea['createdAt'])[_0x359637(0x113)]() : 0x0; return _0x4f7058 - _0x54b712; }), { 'success': !![], 'bucketName': _0x10a4b6['bucketName'], 'prefix': _0x568ec7, 'files': _0x8af39c[_0x194c90(0x123)](0x0, _0x59759e) }; } catch (_0x3a88e5) { return { 'success': ![], 'error': _0x3a88e5['message'] }; } } async function downloadCloudBackupToTempFile(_0x2c7597) { const _0x3a3835 = _0x2c70e5, _0xdf050a = getSupabaseConfig(); if (!_0xdf050a[_0x3a3835(0x126)]) return { 'success': ![], 'error': _0x3a3835(0x11c) }; if (typeof fetch !== _0x3a3835(0x173)) return { 'success': ![], 'error': _0x3a3835(0xfd) }; const _0x15f7ab = String(_0x2c7597 || '')[_0x3a3835(0xaa)]()[_0x3a3835(0x131)](/^\/+/, ''); if (!_0x15f7ab) return { 'success': ![], 'error': _0x3a3835(0x105) }; try { let _0x2858ef = _0xdf050a[_0x3a3835(0xaf)] + '/object/' + encodeURIComponent(_0xdf050a[_0x3a3835(0x125)]) + '/' + encodeStoragePath(_0x15f7ab), _0x22cc6d = { 'Authorization': _0x3a3835(0xa1) + _0xdf050a[_0x3a3835(0xc3)], 'apikey': _0xdf050a[_0x3a3835(0xc3)] }; try { const { signPayload: _0x19b417 } = require(_0x3a3835(0xfa)), _0xfec5e = getBackupDeviceIdentity(); if (_0xfec5e && _0xfec5e[_0x3a3835(0x162)] && _0x15f7ab[_0x3a3835(0x106)](_0x3a3835(0xfc))) { const _0xff68bd = getBackupCompanyId(), _0xb22b66 = JSON[_0x3a3835(0xc7)]({ 'action': _0x3a3835(0x165), 'path': _0x15f7ab }), _0x5f5b57 = _0x19b417(_0xfec5e[_0x3a3835(0x162)], _0xff68bd, _0xb22b66), _0x3edd5e = _0xdf050a[_0x3a3835(0xfe)] + _0x3a3835(0x122), _0x698882 = await fetch(_0x3edd5e, { 'method': _0x3a3835(0x11d), 'headers': { 'Content-Type': 'application/json', 'X-Device-Id': _0xfec5e[_0x3a3835(0x153)], 'X-Timestamp': _0x5f5b57['timestamp'], 'X-Nonce': _0x5f5b57['nonce'], 'X-Signature': _0x5f5b57[_0x3a3835(0x10b)] }, 'body': _0xb22b66, 'signal': AbortSignal[_0x3a3835(0xea)](0x2710) }); if (_0x698882['ok']) { const _0x3092c8 = await _0x698882['json'](); _0x3092c8 && _0x3092c8[_0x3a3835(0xba)] && (_0x2858ef = _0x3092c8['signed_url'][_0x3a3835(0x106)](_0x3a3835(0xa9)) ? _0x3092c8['signed_url'] : _0xdf050a['projectUrl'] + _0x3a3835(0x13d) + _0x3092c8[_0x3a3835(0xba)], _0x22cc6d = {}); } } } catch (_0x23e863) { } const _0x584ecf = await fetch(_0x2858ef, { 'method': _0x3a3835(0x151), 'headers': _0x22cc6d }); if (!_0x584ecf['ok']) { const _0x4bcece = await _0x584ecf[_0x3a3835(0x171)](); return { 'success': ![], 'error': 'Supabase\x20download\x20failed\x20(' + _0x584ecf['status'] + _0x3a3835(0x137) + (_0x4bcece || _0x584ecf[_0x3a3835(0x14f)]) }; } const _0x383c68 = await _0x584ecf[_0x3a3835(0xae)](), _0x11e3e8 = Buffer['from'](_0x383c68); if (_0x11e3e8[_0x3a3835(0x140)] === 0x0) return { 'success': ![], 'error': _0x3a3835(0xc8) }; const _0x50f3aa = path[_0x3a3835(0x167)](app[_0x3a3835(0xf0)](_0x3a3835(0x16b)), CLOUD_BACKUP_FILE_PREFIX + _0x3a3835(0xb3) + Date[_0x3a3835(0xde)]() + _0x3a3835(0xdf)); return fs[_0x3a3835(0xd9)](_0x50f3aa, _0x11e3e8), { 'success': !![], 'objectPath': _0x15f7ab, 'tempFilePath': _0x50f3aa, 'size': _0x11e3e8[_0x3a3835(0x140)] }; } catch (_0x2773cc) { return { 'success': ![], 'error': _0x2773cc[_0x3a3835(0xcc)] }; } } function cleanupFileSilently(_0x6840ca) { const _0x4b6ec8 = _0x2c70e5; try { _0x6840ca && fs[_0x4b6ec8(0xb0)](_0x6840ca) && fs[_0x4b6ec8(0x118)](_0x6840ca); } catch (_0x4d528b) { } } function saveBackupStatusSettings(_0x48141b = {}) { const _0x196ab1 = _0x2c70e5; try { const _0x1cd784 = Object[_0x196ab1(0xd4)](_0x48141b)[_0x196ab1(0x101)](([_0x1fb522]) => String(_0x1fb522 || '')['trim']() !== ''); if (!_0x1cd784[_0x196ab1(0x140)]) return; const _0x4bf907 = db[_0x196ab1(0xa2)](_0x196ab1(0x12e)), _0xd9f2c3 = db[_0x196ab1(0xe4)](_0x195909 => { _0x195909['forEach'](([_0x1d5276, _0x4c98a6]) => { const _0x467eab = _0x59e6; _0x4bf907[_0x467eab(0x164)](String(_0x1d5276), _0x4c98a6 == null ? '' : String(_0x4c98a6)); }); }); _0xd9f2c3(_0x1cd784); } catch (_0x38fedb) { } } function readBackupStatusSettings() { const _0x51bb5d = _0x2c70e5; try { const _0x53f5d0 = [_0x51bb5d(0xbe), 'last_manual_backup_at', _0x51bb5d(0x168), 'last_cloud_backup_at', _0x51bb5d(0xff)], _0x74d83 = _0x53f5d0['map'](() => '?')[_0x51bb5d(0x167)](',\x20'), _0xdd633c = db[_0x51bb5d(0xa2)](_0x51bb5d(0x15c) + _0x74d83 + ')')[_0x51bb5d(0x135)](..._0x53f5d0), _0x3767e1 = {}; return _0xdd633c['forEach'](_0x26585f => { const _0x54715b = _0x51bb5d; _0x3767e1[_0x26585f[_0x54715b(0xda)]] = _0x26585f[_0x54715b(0xca)]; }), _0x3767e1; } catch (_0x299b5e) { return {}; } } function verifyRestoreSourceIntegrity(_0x106f02) { const _0xd4a01c = _0x2c70e5, _0x1dae1a = String(_0x106f02 || '')[_0xd4a01c(0xaa)](); if (!_0x1dae1a) return { 'valid': ![], 'error': _0xd4a01c(0xcd) }; if (!fs[_0xd4a01c(0xb0)](_0x1dae1a)) return { 'valid': ![], 'error': _0xd4a01c(0x115) }; let _0x31585f = null; try { _0x31585f = new BetterSqlite3(_0x1dae1a, { 'readonly': !![], 'fileMustExist': !![] }); const _0x45bb06 = _0x31585f[_0xd4a01c(0xc2)]('integrity_check'), _0x392e31 = _0x45bb06 && _0x45bb06[0x0] ? _0x45bb06[0x0][_0xd4a01c(0xb9)] : _0xd4a01c(0xb6); if (_0x392e31 !== 'ok') return { 'valid': ![], 'error': _0xd4a01c(0x163) + _0x392e31 }; return { 'valid': !![] }; } catch (_0x1231c4) { return { 'valid': ![], 'error': _0xd4a01c(0xa4) + _0x1231c4[_0xd4a01c(0xcc)] }; } finally { try { _0x31585f && _0x31585f[_0xd4a01c(0x10c)](); } catch (_0x14bc6d) { } } } function cleanupRestoredEnvironmentState(_0x497ea4, _0xd1e412) { const _0x5c35c6 = _0x2c70e5, _0x16be09 = path[_0x5c35c6(0x16a)](_0x497ea4), _0x2336a8 = path['join'](getProgramRootPath(), _0x5c35c6(0x119)); cleanupFileSilently(_0x497ea4 + _0x5c35c6(0xb4)), cleanupFileSilently(_0x497ea4 + _0x5c35c6(0x104)); let _0xaeca94 = '', _0x3b6a19 = null; try { _0x3b6a19 = new BetterSqlite3(_0x497ea4); const _0x3a94bc = _0x3b6a19['prepare'](_0x5c35c6(0x159))[_0x5c35c6(0x133)](); _0xaeca94 = _0x3a94bc && _0x3a94bc[_0x5c35c6(0xca)] ? String(_0x3a94bc[_0x5c35c6(0xca)])[_0x5c35c6(0xaa)]() : '', _0x3b6a19[_0x5c35c6(0xa2)](_0x5c35c6(0x124))[_0x5c35c6(0x164)](); } catch (_0x3da069) { } finally { try { if (_0x3b6a19) _0x3b6a19[_0x5c35c6(0x10c)](); } catch (_0x3cc24a) { } } const _0x4c3b2b = Array[_0x5c35c6(0x142)](new Set([_0x16be09, _0x2336a8])); for (const _0x225e7c of _0x4c3b2b) { cleanupFileSilently(path['join'](_0x225e7c, _0x5c35c6(0xcb))), cleanupFileSilently(path['join'](_0x225e7c, _0x5c35c6(0x107))), cleanupFileSilently(path[_0x5c35c6(0x167)](_0x225e7c, 'sync_state.db-shm')); _0xd1e412 && _0xaeca94 && _0xd1e412 !== _0xaeca94 && cleanupFileSilently(path[_0x5c35c6(0x167)](_0x225e7c, _0x5c35c6(0x139))); try { fs[_0x5c35c6(0xd1)](_0x225e7c, { 'recursive': !![] }), fs[_0x5c35c6(0xd9)](path[_0x5c35c6(0x167)](_0x225e7c, _0x5c35c6(0x157)), new Date()[_0x5c35c6(0x145)](), 'utf8'); } catch (_0x5e2fd5) { } } } async function restoreDatabaseFromPath(_0x208677, _0x334a13) { const _0x497bb8 = _0x2c70e5; let _0x185d57 = null, _0x87c3f9 = ![], _0x3f07fe = ''; try { const _0x29a279 = db[_0x497bb8(0xa2)](_0x497bb8(0x159))[_0x497bb8(0x133)](); _0x3f07fe = _0x29a279 && _0x29a279[_0x497bb8(0xca)] ? String(_0x29a279[_0x497bb8(0xca)])[_0x497bb8(0xaa)]() : ''; } catch (_0x1c26db) { } const _0x2c4c2f = verifyRestoreSourceIntegrity(_0x208677); if (!_0x2c4c2f['valid']) return { 'success': ![], 'error': _0x2c4c2f['error'], 'safetyBackup': null, 'needsRestart': ![] }; try { return _0x185d57 = path[_0x497bb8(0x167)](app[_0x497bb8(0xf0)](_0x497bb8(0x16b)), 'pre-restore-' + Date[_0x497bb8(0xde)]() + '.db'), await db['backup'](_0x185d57), db[_0x497bb8(0x10c)](), _0x87c3f9 = !![], cleanupFileSilently(_0x334a13 + _0x497bb8(0xb4)), cleanupFileSilently(_0x334a13 + _0x497bb8(0x104)), fs[_0x497bb8(0x174)](_0x208677, _0x334a13), cleanupRestoredEnvironmentState(_0x334a13, _0x3f07fe), { 'success': !![], 'safetyBackup': _0x185d57, 'needsRestart': !![] }; } catch (_0x2463d3) { if (_0x87c3f9 && _0x185d57) try { fs[_0x497bb8(0x174)](_0x185d57, _0x334a13); } catch (_0x2e25e4) { console[_0x497bb8(0x117)](_0x497bb8(0xf5), _0x2e25e4); } return { 'success': ![], 'error': _0x2463d3[_0x497bb8(0xcc)], 'safetyBackup': _0x185d57, 'needsRestart': _0x87c3f9 }; } } let isRestoreAuthHandlersRegistered = ![]; function registerRestoreAuthHandlers() { const _0xc7d74f = _0x2c70e5; if (isRestoreAuthHandlersRegistered) return; isRestoreAuthHandlersRegistered = !![]; const _0x503b74 = db[_0xc7d74f(0x143)] || path[_0xc7d74f(0x167)](app['getPath'](_0xc7d74f(0x16b)), _0xc7d74f(0xef)); typeof ipcMain[_0xc7d74f(0x11e)] === _0xc7d74f(0x173) && ipcMain['removeHandler'](_0xc7d74f(0x14a)), ipcMain[_0xc7d74f(0x14e)](_0xc7d74f(0x14a), async () => { const _0x6a2a29 = _0xc7d74f; try { const { canceled: _0x1f5d8a, filePaths: _0x58dae8 } = await dialog[_0x6a2a29(0x15b)]({ 'title': _0x6a2a29(0xbb), 'filters': [{ 'name': _0x6a2a29(0x9f), 'extensions': ['db'] }], 'properties': [_0x6a2a29(0xc9)] }); if (_0x1f5d8a || !_0x58dae8 || _0x58dae8[_0x6a2a29(0x140)] === 0x0) return { 'success': ![], 'canceled': !![] }; const _0x2a20d5 = _0x58dae8[0x0], _0x44c930 = await restoreDatabaseFromPath(_0x2a20d5, _0x503b74); if (!_0x44c930['success']) return _0x44c930; return { 'success': !![], 'restoredFrom': _0x2a20d5, 'safetyBackup': _0x44c930[_0x6a2a29(0xa7)], 'needsRestart': !![] }; } catch (_0x3c842a) { return console['error'](_0x6a2a29(0x128), _0x3c842a), { 'success': ![], 'error': _0x3c842a[_0x6a2a29(0xcc)] }; } }), typeof ipcMain[_0xc7d74f(0x11e)] === _0xc7d74f(0x173) && ipcMain['removeHandler']('restart-app'), ipcMain['handle'](_0xc7d74f(0x172), () => { const _0x33d941 = _0xc7d74f; try { return app[_0x33d941(0x100)](), app[_0x33d941(0xbd)](), { 'success': !![] }; } catch (_0x494d99) { return console[_0x33d941(0x117)](_0x33d941(0x138), _0x494d99), { 'success': ![], 'error': _0x494d99[_0x33d941(0xcc)] }; } }); } function register() { const _0x2010d1 = _0x2c70e5, _0x497e46 = db['name'] || path[_0x2010d1(0x167)](app[_0x2010d1(0xf0)](_0x2010d1(0x16b)), _0x2010d1(0xef)); ipcMain[_0x2010d1(0x14e)](_0x2010d1(0xe8), async (_0x236e4f, _0x18ec91 = {}) => { const _0x26682e = _0x2010d1; try { const _0xdfdd0a = getSharedBackupRootPath(), _0x4eb6a5 = buildBackupFileName(MANUAL_BACKUP_FILE_PREFIX, LOCAL_BACKUP_FILE_TAG), _0x1a8db6 = path['join'](_0xdfdd0a, _0x4eb6a5), { canceled: _0x1d2d3c, filePath: _0x5538c0 } = await dialog[_0x26682e(0x103)]({ 'title': _0x26682e(0xfb), 'defaultPath': _0x1a8db6, 'filters': [{ 'name': 'SQLite\x20Database', 'extensions': ['db'] }] }); if (_0x1d2d3c || !_0x5538c0) return { 'success': ![], 'canceled': !![] }; const _0x2b220c = path[_0x26682e(0x16a)](_0x5538c0); fs[_0x26682e(0xd1)](_0x2b220c, { 'recursive': !![] }), await db[_0x26682e(0x120)](_0x5538c0); const _0x17e74e = await uploadFileToSupabase(_0x5538c0, { 'customerCode': _0x18ec91[_0x26682e(0xf6)], 'prefix': _0x18ec91[_0x26682e(0x160)], 'fileName': buildBackupFileName(CLOUD_BACKUP_FILE_PREFIX, CLOUD_BACKUP_FILE_TAG) }), _0x1fb910 = new Date()['toISOString'](); saveBackupStatusSettings({ 'last_manual_backup_path': _0x5538c0, 'last_manual_backup_at': _0x1fb910, 'last_cloud_backup_status': _0x17e74e && _0x17e74e[_0x26682e(0xa5)] ? _0x26682e(0xa5) : _0x17e74e && _0x17e74e[_0x26682e(0xe0)] ? _0x26682e(0xe0) : _0x26682e(0x117), 'last_cloud_backup_at': _0x17e74e && _0x17e74e[_0x26682e(0xa5)] ? _0x1fb910 : '', 'last_cloud_backup_error': _0x17e74e && _0x17e74e[_0x26682e(0xa5)] ? '' : _0x17e74e && _0x17e74e['error'] ? _0x17e74e[_0x26682e(0x117)] : '' }); if (_0x18ec91['requireCloud'] && !_0x17e74e[_0x26682e(0xa5)]) return { 'success': ![], 'error': _0x17e74e[_0x26682e(0x117)], 'path': _0x5538c0, 'cloud': _0x17e74e }; return { 'success': !![], 'path': _0x5538c0, 'cloud': _0x17e74e }; } catch (_0x10cd0d) { return console[_0x26682e(0x117)](_0x26682e(0xe7), _0x10cd0d), { 'success': ![], 'error': _0x10cd0d[_0x26682e(0xcc)] }; } }); const _0x1eeef0 = async (_0x2b79c9 = {}) => { const _0x273e9f = _0x2010d1; let _0x1bd9b4 = null; try { _0x1bd9b4 = path[_0x273e9f(0x167)](app[_0x273e9f(0xf0)](_0x273e9f(0x16b)), CLOUD_BACKUP_FILE_PREFIX + '-' + Date['now']() + '.db'), await db['backup'](_0x1bd9b4); const _0x34f6e3 = buildBackupFileName(CLOUD_BACKUP_FILE_PREFIX, CLOUD_BACKUP_FILE_TAG), _0x6abf3d = await uploadFileToSupabase(_0x1bd9b4, { 'customerCode': _0x2b79c9[_0x273e9f(0xf6)], 'prefix': _0x2b79c9[_0x273e9f(0x160)], 'fileName': _0x34f6e3 }); if (!_0x6abf3d[_0x273e9f(0xa5)]) return saveBackupStatusSettings({ 'last_cloud_backup_status': _0x6abf3d[_0x273e9f(0xe0)] ? _0x273e9f(0xe0) : _0x273e9f(0x117), 'last_cloud_backup_at': '', 'last_cloud_backup_error': _0x6abf3d[_0x273e9f(0x117)] || '' }), { 'success': ![], 'error': _0x6abf3d['error'], 'cloud': _0x6abf3d }; return saveBackupStatusSettings({ 'last_cloud_backup_status': _0x273e9f(0xa5), 'last_cloud_backup_at': new Date()[_0x273e9f(0x145)](), 'last_cloud_backup_error': '' }), { 'success': !![], 'cloud': _0x6abf3d }; } catch (_0x1fdc12) { return saveBackupStatusSettings({ 'last_cloud_backup_status': 'error', 'last_cloud_backup_at': '', 'last_cloud_backup_error': _0x1fdc12[_0x273e9f(0xcc)] || '' }), { 'success': ![], 'error': _0x1fdc12[_0x273e9f(0xcc)] }; } finally { cleanupFileSilently(_0x1bd9b4); } }; global[_0x2010d1(0xbf)] = _0x1eeef0, ipcMain['handle']('backup-database-to-cloud', async (_0x5166ed, _0x516b5e = {}) => { return await _0x1eeef0(_0x516b5e); }), ipcMain[_0x2010d1(0x14e)](_0x2010d1(0xc4), async () => { const _0x2b1664 = _0x2010d1, _0x302ee7 = getSupabaseConfig(), _0x5d79bf = readBackupStatusSettings(); return { 'success': !![], 'databasePath': _0x497e46, 'backupRootPath': getSharedBackupRootPath(), 'cloudConfigured': Boolean(_0x302ee7['enabled']), 'multiDeviceEnabled': isMultiDeviceAccount(), 'cloudBucketName': _0x302ee7[_0x2b1664(0x125)] || '', 'cloudPrefix': _0x302ee7['cloudPrefix'] || '', 'lastManualBackupPath': _0x5d79bf[_0x2b1664(0xbe)] || '', 'lastManualBackupAt': _0x5d79bf['last_manual_backup_at'] || '', 'lastCloudBackupStatus': _0x5d79bf['last_cloud_backup_status'] || _0x2b1664(0xd8), 'lastCloudBackupAt': _0x5d79bf[_0x2b1664(0x14c)] || '', 'lastCloudBackupError': _0x5d79bf[_0x2b1664(0xff)] || '' }; }), ipcMain[_0x2010d1(0x14e)](_0x2010d1(0xc0), async () => { const _0x331307 = _0x2010d1; try { const { canceled: _0x5b8803, filePaths: _0x3705ef } = await dialog['showOpenDialog']({ 'title': _0x331307(0x146), 'defaultPath': getSharedBackupRootPath(), 'properties': [_0x331307(0xa6), _0x331307(0x15f)] }); if (_0x5b8803 || !_0x3705ef || _0x3705ef['length'] === 0x0) return { 'success': ![], 'canceled': !![] }; const _0x324121 = path['normalize'](_0x3705ef[0x0]); return fs['mkdirSync'](_0x324121, { 'recursive': !![] }), saveCustomStoragePaths({ 'backupDir': _0x324121 }), { 'success': !![], 'backupRootPath': _0x324121 }; } catch (_0x3d5298) { return { 'success': ![], 'error': _0x3d5298[_0x331307(0xcc)] }; } }), ipcMain['handle']('choose-database-folder', async () => { const _0xe7ff36 = _0x2010d1; try { const _0x577405 = path[_0xe7ff36(0x16a)](_0x497e46), { canceled: _0xe61617, filePaths: _0x1b8f51 } = await dialog[_0xe7ff36(0x15b)]({ 'title': _0xe7ff36(0x127), 'defaultPath': _0x577405, 'properties': [_0xe7ff36(0xa6), 'createDirectory'] }); if (_0xe61617 || !_0x1b8f51 || _0x1b8f51[_0xe7ff36(0x140)] === 0x0) return { 'success': ![], 'canceled': !![] }; const _0x46f318 = path[_0xe7ff36(0xd2)](_0x1b8f51[0x0]); if (path['resolve'](_0x46f318)['toLowerCase']() === path[_0xe7ff36(0x152)](_0x577405)[_0xe7ff36(0xd5)]()) return { 'success': !![], 'unchanged': !![], 'databasePath': _0x497e46 }; fs[_0xe7ff36(0xd1)](_0x46f318, { 'recursive': !![] }); const _0x1526f4 = path['join'](_0x46f318, _0xe7ff36(0xef)); !fs['existsSync'](_0x1526f4) && await db[_0xe7ff36(0x120)](_0x1526f4); const _0x410b0e = path['join'](_0x577405, _0xe7ff36(0x139)), _0x2349cd = path[_0xe7ff36(0x167)](_0x46f318, _0xe7ff36(0x139)); return fs['existsSync'](_0x410b0e) && !fs[_0xe7ff36(0xb0)](_0x2349cd) && fs[_0xe7ff36(0x174)](_0x410b0e, _0x2349cd), saveCustomStoragePaths({ 'databaseDir': _0x46f318 }), setTimeout(() => { const _0x4f69b3 = _0xe7ff36; app[_0x4f69b3(0x100)](), app[_0x4f69b3(0x141)](0x0); }, 0x190), { 'success': !![], 'databasePath': _0x1526f4, 'relaunching': !![] }; } catch (_0x40f22d) { return { 'success': ![], 'error': _0x40f22d['message'] }; } }), ipcMain[_0x2010d1(0x14e)](_0x2010d1(0x149), async (_0x557bb6, _0x29448d = {}) => { const _0x48b55a = _0x2010d1; if (!isMultiDeviceAccount()) return { 'success': ![], 'error': _0x48b55a(0x10d) }; return listCloudBackups(_0x29448d); }), ipcMain['handle'](_0x2010d1(0xe6), async (_0xf03a71, _0x3602a2 = {}) => { const _0x802dd6 = _0x2010d1; if (!isMultiDeviceAccount()) return { 'success': ![], 'error': _0x802dd6(0x10d) }; const _0x289211 = String(_0x3602a2[_0x802dd6(0xd0)] || '')[_0x802dd6(0xaa)](); if (!_0x289211) return { 'success': ![], 'error': _0x802dd6(0x105) }; const _0x45e811 = await downloadCloudBackupToTempFile(_0x289211); if (!_0x45e811['success']) return _0x45e811; const _0x1c3731 = await restoreDatabaseFromPath(_0x45e811[_0x802dd6(0xa3)], _0x497e46); cleanupFileSilently(_0x45e811[_0x802dd6(0xa3)]); if (!_0x1c3731['success']) return _0x1c3731; return { 'success': !![], 'restoredFrom': _0x45e811[_0x802dd6(0xd0)], 'safetyBackup': _0x1c3731[_0x802dd6(0xa7)], 'needsRestart': !![] }; }), registerRestoreAuthHandlers(); } module[_0x2c70e5(0x10a)] = { 'register': register, 'registerRestoreAuthHandlers': registerRestoreAuthHandlers };
+const { ipcMain, dialog, app, safeStorage } = require('electron');
+const fs = require('fs');
+const path = require('path');
+const os = require('os');
+const BetterSqlite3 = require('better-sqlite3');
+const { db } = require('../db');
+const { hasFeature } = require('../licenseService');
+const { getMachineId } = require('../inviteConfig');
+const { getCustomStoragePaths, saveCustomStoragePaths } = require('../storagePaths');
+const { getActiveAuthUser } = require('./auth');
+
+const BACKUP_FOLDER_NAME = 'PIC';
+const MANUAL_BACKUP_FILE_PREFIX = 'accounting-manual-backup';
+const CLOUD_BACKUP_FILE_PREFIX = 'accounting-cloud-backup';
+const LOCAL_BACKUP_FILE_TAG = 'local';
+const CLOUD_BACKUP_FILE_TAG = 'cloud';
+const DEFAULT_SUPABASE_BUCKET = 'client-backups';
+const DEFAULT_CLOUD_PREFIX = 'clients';
+const DEFAULT_MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
+const PORTABLE_ROOT_FOLDER = 'APP_JS';
+const PORTABLE_MARKER_FILE = 'app_root_path.txt';
+const DEFAULT_FALLBACK_SUPABASE_URL = 'https://ryoqhtsdhfbydmejmaby.supabase.co';
+const DEFAULT_FALLBACK_SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJ5b3FodHNkaGZieWRtZWptYWJ5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTE3Mjk2MzMsImV4cCI6MjEwNzMwNTYzM30.y0tjIyjZZlII6ge9xkFpzqhF5sZjSngpp4XOoVrrTs4';
+
+function getProgramRootPath() {
+    const configured = (process.env.ACCOUNTING_SYSTEM_ROOT || '').trim();
+    if (configured) return path.normalize(configured);
+    if (app.isPackaged) {
+        try {
+            const markerPath = path.join(path.dirname(process.execPath), PORTABLE_MARKER_FILE);
+            if (fs.existsSync(markerPath)) {
+                const markerVal = fs.readFileSync(markerPath, 'utf8').trim();
+                if (markerVal) return path.normalize(markerVal);
+            }
+        } catch (_) {}
+        const driveRoot = path.parse(process.execPath).root;
+        return path.join(driveRoot, PORTABLE_ROOT_FOLDER);
+    }
+    return path.resolve(__dirname, '../../../..', PORTABLE_ROOT_FOLDER);
+}
+
+function getBackupDeviceIdentity() {
+    try {
+        const { loadOrCreateDeviceIdentity } = require('../sync/secureKeyStore');
+        const dataDir = path.join(getProgramRootPath(), 'DATA');
+        return loadOrCreateDeviceIdentity(dataDir, safeStorage);
+    } catch (_) {
+        return null;
+    }
+}
+
+function getLocalDeviceDisplayName() {
+    return String(process.env.COMPUTERNAME || os.hostname() || 'Windows-PC').trim();
+}
+
+function getCurrentUploaderUsername() {
+    try {
+        const active = typeof getActiveAuthUser === 'function' ? getActiveAuthUser() : null;
+        if (active && active.username) {
+            return String(active.username).trim();
+        }
+    } catch (_) {}
+    try {
+        const row = db.prepare('SELECT username FROM auth_users WHERE is_active = 1 ORDER BY last_login_at DESC, id ASC LIMIT 1').get();
+        if (row && row.username) return String(row.username).trim();
+    } catch (_) {}
+    return '';
+}
+
+function isMultiDeviceAccount() {
+    try {
+        const row = db.prepare("SELECT value FROM settings WHERE key = 'max_allowed_machines' LIMIT 1").get();
+        return Number(row?.value || 1) > 1;
+    } catch (_) {
+        return false;
+    }
+}
+
+function isAutoCloudBackupOnQuitEnabled() {
+    try {
+        const row = db.prepare("SELECT value FROM settings WHERE key = 'auto_cloud_backup_on_quit' LIMIT 1").get();
+        if (!row || row.value === undefined || row.value === null || String(row.value).trim() === '') {
+            return true;
+        }
+        const val = String(row.value).trim().toLowerCase();
+        return val === '1' || val === 'true';
+    } catch (_) {
+        return true;
+    }
+}
+
+function getBackupCompanyId() {
+    let companyId = process.env.COMPANY_ID;
+    if (!companyId) {
+        try {
+            const row = db.prepare("SELECT value FROM settings WHERE key = 'company_id'").get();
+            if (row && row.value) companyId = String(row.value).trim();
+        } catch (_) {}
+    }
+    return companyId || '715526d2-f05a-458f-8cf7-179ee172a7a1';
+}
+
+function getSharedBackupRootPath() {
+    const customPaths = getCustomStoragePaths();
+    const rootPath = customPaths.backupDir || path.join(getProgramRootPath(), BACKUP_FOLDER_NAME);
+    fs.mkdirSync(rootPath, { recursive: true });
+    return rootPath;
+}
+
+function normalizeSupabaseBaseUrl(rawUrl) {
+    let url = String(rawUrl || '').trim();
+    if (!url) return '';
+    url = url.replace(/\/+$/, '');
+    url = url.replace(/\/rest\/v1$/i, '');
+    return url;
+}
+
+function safePathSegment(raw, fallback) {
+    const cleaned = String(raw || '')
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9_-]+/g, '-')
+        .replace(/-+/g, '-')
+        .replace(/^-+|-+$/g, '');
+    return cleaned || fallback;
+}
+
+function normalizeCloudPrefix(rawPrefix) {
+    const trimmed = String(rawPrefix || '').trim();
+    if (!trimmed) return DEFAULT_CLOUD_PREFIX;
+    const parts = trimmed.split('/').map((seg) => safePathSegment(seg, '')).filter(Boolean);
+    return parts.length ? parts.join('/') : DEFAULT_CLOUD_PREFIX;
+}
+
+function encodeStoragePath(objectPath) {
+    return String(objectPath || '')
+        .split('/')
+        .filter(Boolean)
+        .map((part) => encodeURIComponent(part))
+        .join('/');
+}
+
+function formatTimestampForFileName(date) {
+    const yyyy = String(date.getFullYear());
+    const mm = String(date.getMonth() + 1).padStart(2, '0');
+    const dd = String(date.getDate()).padStart(2, '0');
+    const hh = String(date.getHours()).padStart(2, '0');
+    const min = String(date.getMinutes()).padStart(2, '0');
+    const ss = String(date.getSeconds()).padStart(2, '0');
+    const ms = String(date.getMilliseconds()).padStart(3, '0');
+    return `${yyyy}-${mm}-${dd}_${hh}-${min}-${ss}-${ms}`;
+}
+
+function buildBackupFileName(prefix, tag, date = new Date()) {
+    return `${prefix}-${formatTimestampForFileName(date)}-${tag}.db`;
+}
+
+function normalizeCredentialValue(val) {
+    const cleaned = String(val || '').trim().replace(/^["'`]+|["'`]+$/g, '').trim();
+    if (!cleaned) return '';
+    if (cleaned.includes('[') || cleaned.includes(']')) return '';
+    return cleaned;
+}
+
+function readSupabaseCredentialsFromMarkdown(markdown) {
+    const content = String(markdown || '');
+    const pick = (patterns) => {
+        for (const regex of patterns) {
+            const match = content.match(regex);
+            if (match && match[1]) {
+                const normalized = normalizeCredentialValue(match[1]);
+                if (normalized) return normalized;
+            }
+        }
+        return '';
+    };
+    return {
+        projectUrl: pick([
+            /^\s*SUPABASE_URL\s*[:=]\s*(.+)\s*$/im,
+            /^\s*SUPABASE_PROJECT_URL\s*[:=]\s*(.+)\s*$/im,
+            /^\s*[-*]?\s*Project URL\s*:\s*(.+)\s*$/im
+        ]),
+        serviceKey: pick([
+            /^\s*SUPABASE_SECRET_KEY\s*[:=]\s*(.+)\s*$/im,
+            /^\s*SUPABASE_SERVICE_ROLE_KEY\s*[:=]\s*(.+)\s*$/im,
+            /^\s*[-*]?\s*Secret key\s*:\s*(.+)\s*$/im,
+            /^\s*[-*]?\s*Legacy service_role key\s*:\s*(.+)\s*$/im
+        ]),
+        bucketName: pick([
+            /^\s*SUPABASE_BACKUP_BUCKET\s*[:=]\s*(.+)\s*$/im,
+            /^\s*[-*]?\s*Bucket\s*:\s*(.+)\s*$/im
+        ]),
+        cloudPrefix: pick([
+            /^\s*SUPABASE_BACKUP_PREFIX\s*[:=]\s*(.+)\s*$/im,
+            /^\s*[-*]?\s*Prefix\s*:\s*(.+)\s*$/im
+        ]),
+        maxUploadBytes: pick([
+            /^\s*SUPABASE_MAX_UPLOAD_BYTES\s*[:=]\s*(.+)\s*$/im,
+            /^\s*[-*]?\s*Max Upload Bytes\s*:\s*(.+)\s*$/im
+        ])
+    };
+}
+
+function loadSupabaseLocalCredentials() {
+    const empty = { projectUrl: '', serviceKey: '', bucketName: '', cloudPrefix: '', maxUploadBytes: '' };
+    const candidates = [
+        path.join(getProgramRootPath(), 'SUPABASE_LOCAL_CREDENTIALS.md'),
+        path.join(app.getPath('userData'), 'SUPABASE_LOCAL_CREDENTIALS.md'),
+        path.join(path.resolve(__dirname, '../../..'), 'SUPABASE_LOCAL_CREDENTIALS.md'),
+        path.join(path.resolve(__dirname, '../../../..'), 'SUPABASE_LOCAL_CREDENTIALS.md'),
+        path.join(path.dirname(process.execPath), 'SUPABASE_LOCAL_CREDENTIALS.md'),
+        process.resourcesPath ? path.join(process.resourcesPath, 'SUPABASE_LOCAL_CREDENTIALS.md') : '',
+        path.join(process.cwd(), 'SUPABASE_LOCAL_CREDENTIALS.md')
+    ].filter(Boolean);
+
+    for (const filePath of candidates) {
+        try {
+            if (!fs.existsSync(filePath)) continue;
+            const raw = fs.readFileSync(filePath, 'utf8');
+            const parsed = readSupabaseCredentialsFromMarkdown(raw);
+            if (parsed.projectUrl || parsed.serviceKey || parsed.bucketName || parsed.cloudPrefix || parsed.maxUploadBytes) {
+                return parsed;
+            }
+        } catch (_) {}
+    }
+    return empty;
+}
+
+function isCloudBackupAllowedInCurrentRuntime() {
+    if (!app.isPackaged) {
+        return false;
+    }
+    const env = String(process.env.NODE_ENV || '').trim().toLowerCase();
+    if (env === 'development' || env === 'test') {
+        return false;
+    }
+    try {
+        const currentDbPath = path.resolve(db && db.name ? db.name : '');
+        const repoRoot = path.resolve(__dirname, '../../../..');
+        if (currentDbPath && repoRoot && currentDbPath.toLowerCase().startsWith(repoRoot.toLowerCase())) {
+            return false;
+        }
+    } catch (_) {}
+    return true;
+}
+
+function getSupabaseConfig() {
+    if (!isCloudBackupAllowedInCurrentRuntime()) {
+        return {
+            enabled: false,
+            devBlocked: true,
+            projectUrl: '',
+            serviceKey: '',
+            bucketName: DEFAULT_SUPABASE_BUCKET,
+            cloudPrefix: DEFAULT_CLOUD_PREFIX,
+            maxUploadBytes: DEFAULT_MAX_UPLOAD_BYTES,
+            storageBaseUrl: ''
+        };
+    }
+    const localCreds = loadSupabaseLocalCredentials();
+    let rawUrl = process.env.SUPABASE_URL || process.env.SUPABASE_PROJECT_URL || localCreds.projectUrl || '';
+    if (!rawUrl || rawUrl.includes('gwmfnlwdsxvtbncfeexu')) {
+        rawUrl = DEFAULT_FALLBACK_SUPABASE_URL;
+    }
+    const projectUrl = normalizeSupabaseBaseUrl(rawUrl);
+
+    let rawKey = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || localCreds.serviceKey || '';
+    if (!rawKey || rawKey.startsWith('sb_secret_Fz39rt')) {
+        rawKey = DEFAULT_FALLBACK_SUPABASE_KEY;
+    }
+    const serviceKey = String(rawKey).trim();
+    const bucketName = String(process.env.SUPABASE_BACKUP_BUCKET || localCreds.bucketName || DEFAULT_SUPABASE_BUCKET).trim();
+    const cloudPrefix = normalizeCloudPrefix(process.env.SUPABASE_BACKUP_PREFIX || localCreds.cloudPrefix || DEFAULT_CLOUD_PREFIX);
+    const parsedMax = Number(process.env.SUPABASE_MAX_UPLOAD_BYTES || localCreds.maxUploadBytes || DEFAULT_MAX_UPLOAD_BYTES);
+    const maxUploadBytes = Number.isFinite(parsedMax) && parsedMax > 0 ? parsedMax : DEFAULT_MAX_UPLOAD_BYTES;
+    const enabled = Boolean(projectUrl && serviceKey && bucketName) && hasFeature(db, 'cloud_backup');
+
+    return {
+        enabled,
+        projectUrl,
+        serviceKey,
+        bucketName,
+        cloudPrefix,
+        maxUploadBytes,
+        storageBaseUrl: projectUrl ? `${projectUrl}/storage/v1` : ''
+    };
+}
+
+function getCustomerCodeSegment(customCode) {
+    const direct = safePathSegment(customCode, '');
+    if (direct) return direct;
+    try {
+        const compIdRow = db.prepare("SELECT value FROM settings WHERE key = 'company_id'").get();
+        if (compIdRow && compIdRow.value && String(compIdRow.value).trim()) {
+            return safePathSegment(String(compIdRow.value).trim(), '');
+        }
+        const nameRow = db.prepare('SELECT value FROM settings WHERE key = ?').get('companyName');
+        const safeName = safePathSegment(nameRow && nameRow.value ? nameRow.value : '', '');
+        if (safeName) return safeName;
+    } catch (_) {}
+    return 'default-client';
+}
+
+function buildCloudObjectPath({ customerCode, prefix, fileName, cloudPrefix }) {
+    const now = new Date();
+    const yyyy = String(now.getFullYear());
+    const mm = String(now.getMonth() + 1).padStart(2, '0');
+    const dd = String(now.getDate()).padStart(2, '0');
+    const resolvedPrefix = normalizeCloudPrefix(prefix || cloudPrefix || DEFAULT_CLOUD_PREFIX);
+    const clientSegment = getCustomerCodeSegment(customerCode);
+    return `${resolvedPrefix}/${clientSegment}/${yyyy}/${mm}/${dd}/${fileName}`;
+}
+
+async function callBackupGateway(actionPayload, timeoutMs = 10000) {
+    if (!isCloudBackupAllowedInCurrentRuntime()) return null;
+    const cfg = getSupabaseConfig();
+    if (!cfg.enabled || typeof fetch !== 'function') return null;
+    const { signPayload } = require('../sync/secureKeyStore');
+    const identity = getBackupDeviceIdentity();
+    if (!identity || !identity.privateKeyBase64) return null;
+
+    const companyId = getBackupCompanyId();
+    const bodyStr = JSON.stringify(actionPayload);
+    const sig = signPayload(identity.privateKeyBase64, companyId, bodyStr);
+    const gatewayUrl = `${cfg.projectUrl}/functions/v1/backup-gateway`;
+
+    const response = await fetch(gatewayUrl, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'X-Device-Id': identity.deviceId,
+            'X-Timestamp': sig.timestamp,
+            'X-Nonce': sig.nonce,
+            'X-Signature': sig.signatureBase64
+        },
+        body: bodyStr,
+        signal: AbortSignal.timeout(timeoutMs)
+    });
+
+    if (!response.ok) return null;
+    const json = await response.json().catch(() => null);
+    return json ? { ...json, _myDeviceId: identity.deviceId } : null;
+}
+
+async function uploadFileToSupabase(sourceFilePath, options = {}) {
+    const cfg = getSupabaseConfig();
+    if (!cfg.enabled) {
+        return {
+            success: false,
+            disabled: true,
+            devBlocked: Boolean(cfg.devBlocked),
+            error: cfg.devBlocked
+                ? 'الاتصال بالسحابة معطل في وضع الاختبار والتطوير.'
+                : 'Supabase cloud backup is not configured.'
+        };
+    }
+    if (typeof fetch !== 'function') {
+        return { success: false, error: 'Global fetch is not available in this runtime.' };
+    }
+
+    try {
+        const stats = fs.statSync(sourceFilePath);
+        if (stats.size > cfg.maxUploadBytes) {
+            return {
+                success: false,
+                error: `Backup file size exceeds limit (${Math.round(cfg.maxUploadBytes / (1024 * 1024))} MB).`
+            };
+        }
+
+        const fileName = options.fileName || path.basename(sourceFilePath) || `${CLOUD_BACKUP_FILE_PREFIX}-${formatTimestampForFileName(new Date())}.db`;
+        const fallbackObjectPath = options.objectPath || buildCloudObjectPath({
+            customerCode: options.customerCode,
+            prefix: options.prefix,
+            fileName,
+            cloudPrefix: cfg.cloudPrefix
+        });
+        const timeoutMs = Number(options.timeoutMs) > 0 ? Number(options.timeoutMs) : 10000;
+
+        let fileBuffer = null;
+        try {
+            const gatewayData = await callBackupGateway({
+                action: 'get_upload_url',
+                file_name: fileName,
+                device_name: getLocalDeviceDisplayName(),
+                machine_id: getMachineId(),
+                uploaded_by: options.uploadedBy || getCurrentUploaderUsername(),
+                note: String(options.note || '').trim().slice(0, 160),
+                trigger: String(options.trigger || 'manual').trim()
+            }, timeoutMs);
+
+            if (gatewayData && gatewayData.signed_url) {
+                fileBuffer = fs.readFileSync(sourceFilePath);
+                const uploadUrl = gatewayData.signed_url.startsWith('http')
+                    ? gatewayData.signed_url
+                    : `${cfg.projectUrl}/storage/v1${gatewayData.signed_url}`;
+                const putRes = await fetch(uploadUrl, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/octet-stream' },
+                    body: fileBuffer,
+                    signal: AbortSignal.timeout(Math.max(timeoutMs, 20000))
+                });
+                if (putRes.ok) {
+                    const uploadedAt = new Date().toISOString();
+                    return {
+                        success: true,
+                        bucketName: gatewayData.bucket || cfg.bucketName,
+                        objectPath: gatewayData.path || fallbackObjectPath,
+                        size: stats.size,
+                        uploadedAt
+                    };
+                }
+            }
+        } catch (_) {}
+
+        if (!fileBuffer) {
+            fileBuffer = fs.readFileSync(sourceFilePath);
+        }
+
+        const directUrl = `${cfg.storageBaseUrl}/object/${encodeURIComponent(cfg.bucketName)}/${encodeStoragePath(fallbackObjectPath)}`;
+        const directRes = await fetch(directUrl, {
+            method: 'POST',
+            headers: {
+                Authorization: `Bearer ${cfg.serviceKey}`,
+                apikey: cfg.serviceKey,
+                'x-upsert': 'true',
+                'Content-Type': 'application/octet-stream'
+            },
+            body: fileBuffer,
+            signal: AbortSignal.timeout(Math.max(timeoutMs, 20000))
+        });
+
+        const resText = await directRes.text();
+        if (!directRes.ok) {
+            return {
+                success: false,
+                error: `Supabase upload failed (${directRes.status}): ${resText || directRes.statusText}`
+            };
+        }
+
+        let payload = null;
+        try {
+            payload = resText ? JSON.parse(resText) : null;
+        } catch (_) {
+            payload = null;
+        }
+
+        return {
+            success: true,
+            bucketName: cfg.bucketName,
+            objectPath: fallbackObjectPath,
+            size: stats.size,
+            uploadedAt: new Date().toISOString(),
+            payload
+        };
+    } catch (error) {
+        return { success: false, error: error.message };
+    }
+}
+
+async function listCloudBackups(options = {}) {
+    const cfg = getSupabaseConfig();
+    if (!cfg.enabled) {
+        return { success: false, error: 'Supabase cloud backup is not configured.' };
+    }
+    if (typeof fetch !== 'function') {
+        return { success: false, error: 'Global fetch is not available in this runtime.' };
+    }
+
+    try {
+        try {
+            const gatewayRes = await callBackupGateway({
+                action: 'list',
+                device_name: getLocalDeviceDisplayName()
+            }, 10000);
+
+            if (gatewayRes && gatewayRes.success && Array.isArray(gatewayRes.files)) {
+                const companyId = getBackupCompanyId();
+                const files = gatewayRes.files
+                    .map((item) => ({
+                        name: String(item?.name || ''),
+                        id: null,
+                        bucketId: cfg.bucketName,
+                        objectPath: String(item?.path || ''),
+                        size: Number.isFinite(Number(item?.size)) ? Number(item.size) : null,
+                        createdAt: item?.created_at || null,
+                        updatedAt: item?.updated_at || item?.created_at || null,
+                        lastAccessedAt: null,
+                        deviceId: String(item?.device_id || ''),
+                        deviceName: String(item?.device_name || ''),
+                        machineId: String(item?.machine_id || ''),
+                        uploadedBy: String(item?.uploaded_by || ''),
+                        note: String(item?.note || ''),
+                        trigger: String(item?.trigger || 'manual')
+                    }))
+                    .filter((item) => item.name && item.objectPath);
+
+                return {
+                    success: true,
+                    bucketName: cfg.bucketName,
+                    prefix: gatewayRes.folder || `clients/${companyId}`,
+                    myDeviceId: gatewayRes.my_device_id || gatewayRes._myDeviceId || '',
+                    activePeers: Array.isArray(gatewayRes.active_peers) ? gatewayRes.active_peers : [],
+                    files
+                };
+            }
+        } catch (_) {}
+
+        const rawLimit = Number(options.limit || 25);
+        const limit = Number.isFinite(rawLimit) ? Math.min(Math.max(rawLimit, 1), 100) : 25;
+        const customerCode = getCustomerCodeSegment(options.customerCode);
+        const prefix = normalizeCloudPrefix(options.prefix || `${cfg.cloudPrefix}/${customerCode}`);
+        const listEndpoint = `${cfg.storageBaseUrl}/object/list/${encodeURIComponent(cfg.bucketName)}`;
+
+        const fetchFolder = async (folderPrefix) => {
+            try {
+                const res = await fetch(listEndpoint, {
+                    method: 'POST',
+                    headers: {
+                        Authorization: `Bearer ${cfg.serviceKey}`,
+                        apikey: cfg.serviceKey,
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        prefix: folderPrefix,
+                        limit,
+                        offset: 0,
+                        sortBy: { column: 'created_at', order: 'desc' }
+                    })
+                });
+                if (!res.ok) return null;
+                const text = await res.text();
+                return text ? JSON.parse(text) : [];
+            } catch (_) {
+                return null;
+            }
+        };
+
+        const collected = [];
+        const walk = async (currentPrefix, depth = 0) => {
+            if (depth > 4 || collected.length >= limit) return;
+            const entries = await fetchFolder(currentPrefix);
+            if (!Array.isArray(entries)) return;
+            for (const entry of entries) {
+                const name = String(entry && entry.name ? entry.name : '');
+                if (!name || name.startsWith('.') || name.startsWith('_')) continue;
+                const fullPath = currentPrefix ? `${currentPrefix}/${name}` : name;
+                const isFolder = !entry.id && !entry.metadata;
+                if (isFolder) {
+                    await walk(fullPath, depth + 1);
+                } else {
+                    const size = entry && entry.metadata && Number.isFinite(Number(entry.metadata.size))
+                        ? Number(entry.metadata.size)
+                        : null;
+                    collected.push({
+                        name,
+                        id: entry?.id || null,
+                        bucketId: entry?.bucket_id || null,
+                        objectPath: fullPath,
+                        size,
+                        createdAt: entry?.created_at || null,
+                        updatedAt: entry?.updated_at || null,
+                        lastAccessedAt: entry?.last_accessed_at || null,
+                        deviceId: '',
+                        deviceName: '',
+                        machineId: '',
+                        uploadedBy: '',
+                        note: '',
+                        trigger: 'manual'
+                    });
+                }
+            }
+        };
+
+        await walk(prefix, 0);
+        collected.sort((a, b) => {
+            const ta = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+            const tb = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+            return tb - ta;
+        });
+
+        return {
+            success: true,
+            bucketName: cfg.bucketName,
+            prefix,
+            myDeviceId: getBackupDeviceIdentity()?.deviceId || '',
+            activePeers: [],
+            files: collected.slice(0, limit)
+        };
+    } catch (error) {
+        return { success: false, error: error.message };
+    }
+}
+
+async function getCloudSyncStatus() {
+    const cfg = getSupabaseConfig();
+    if (!cfg.enabled || !isMultiDeviceAccount()) {
+        return { success: true, enabled: false, activePeers: [], latestBackup: null, hasNewerPeerBackup: false };
+    }
+
+    try {
+        const gatewayRes = await callBackupGateway({
+            action: 'sync_status',
+            device_name: getLocalDeviceDisplayName()
+        }, 8000);
+
+        if (!gatewayRes || !gatewayRes.success) {
+            return { success: false, enabled: true, activePeers: [], latestBackup: null, hasNewerPeerBackup: false };
+        }
+
+        const myDeviceId = String(gatewayRes.my_device_id || gatewayRes._myDeviceId || '');
+        const activePeers = Array.isArray(gatewayRes.active_peers) ? gatewayRes.active_peers : [];
+        const rawLatest = gatewayRes.latest_backup;
+        const latestBackup = rawLatest && rawLatest.path
+            ? {
+                name: String(rawLatest.name || ''),
+                objectPath: String(rawLatest.path || ''),
+                size: Number.isFinite(Number(rawLatest.size)) ? Number(rawLatest.size) : null,
+                createdAt: rawLatest.created_at || null,
+                deviceId: String(rawLatest.device_id || ''),
+                deviceName: String(rawLatest.device_name || ''),
+                machineId: String(rawLatest.machine_id || ''),
+                uploadedBy: String(rawLatest.uploaded_by || ''),
+                note: String(rawLatest.note || ''),
+                trigger: String(rawLatest.trigger || 'manual')
+            }
+            : null;
+
+        const statusSettings = readBackupStatusSettings();
+        const lastSyncedPath = String(statusSettings.last_synced_cloud_object_path || '').trim();
+        const lastSyncedAtMs = statusSettings.last_synced_cloud_at
+            ? new Date(statusSettings.last_synced_cloud_at).getTime()
+            : 0;
+        const latestCreatedMs = latestBackup?.createdAt ? new Date(latestBackup.createdAt).getTime() : 0;
+
+        let hasNewerPeerBackup = false;
+        if (latestBackup && latestBackup.objectPath && latestBackup.objectPath !== lastSyncedPath) {
+            const isFromOtherDevice = Boolean(latestBackup.deviceId && myDeviceId && latestBackup.deviceId !== myDeviceId);
+            const isNewerTimestamp = !lastSyncedAtMs || (latestCreatedMs > 0 && latestCreatedMs > lastSyncedAtMs + 2000);
+            if (isFromOtherDevice && isNewerTimestamp) {
+                hasNewerPeerBackup = true;
+            }
+        }
+
+        return {
+            success: true,
+            enabled: true,
+            myDeviceId,
+            activePeers,
+            latestBackup,
+            hasNewerPeerBackup
+        };
+    } catch (error) {
+        return { success: false, enabled: true, error: error.message, activePeers: [], latestBackup: null, hasNewerPeerBackup: false };
+    }
+}
+
+async function downloadCloudBackupToTempFile(rawObjectPath) {
+    const cfg = getSupabaseConfig();
+    if (!cfg.enabled) {
+        return { success: false, error: 'Supabase cloud backup is not configured.' };
+    }
+    if (typeof fetch !== 'function') {
+        return { success: false, error: 'Global fetch is not available in this runtime.' };
+    }
+
+    const cleanPath = String(rawObjectPath || '').trim().replace(/^\/+/, '');
+    if (!cleanPath) {
+        return { success: false, error: 'Cloud backup object path is required.' };
+    }
+
+    try {
+        let downloadUrl = `${cfg.storageBaseUrl}/object/${encodeURIComponent(cfg.bucketName)}/${encodeStoragePath(cleanPath)}`;
+        let headers = {
+            Authorization: `Bearer ${cfg.serviceKey}`,
+            apikey: cfg.serviceKey
+        };
+
+        if (cleanPath.startsWith('clients/')) {
+            try {
+                const gatewayData = await callBackupGateway({
+                    action: 'get_download_url',
+                    path: cleanPath,
+                    device_name: getLocalDeviceDisplayName()
+                }, 10000);
+                if (gatewayData && gatewayData.signed_url) {
+                    downloadUrl = gatewayData.signed_url.startsWith('http')
+                        ? gatewayData.signed_url
+                        : `${cfg.projectUrl}/storage/v1${gatewayData.signed_url}`;
+                    headers = {};
+                }
+            } catch (_) {}
+        }
+
+        const res = await fetch(downloadUrl, { method: 'GET', headers });
+        if (!res.ok) {
+            const errText = await res.text();
+            return {
+                success: false,
+                error: `Supabase download failed (${res.status}): ${errText || res.statusText}`
+            };
+        }
+
+        const arrayBuffer = await res.arrayBuffer();
+        const buffer = Buffer.from(arrayBuffer);
+        if (buffer.length === 0) {
+            return { success: false, error: 'Downloaded cloud backup is empty.' };
+        }
+
+        const tempFilePath = path.join(app.getPath('userData'), `${CLOUD_BACKUP_FILE_PREFIX}-restore-${Date.now()}.db`);
+        fs.writeFileSync(tempFilePath, buffer);
+        return {
+            success: true,
+            objectPath: cleanPath,
+            tempFilePath,
+            size: buffer.length
+        };
+    } catch (error) {
+        return { success: false, error: error.message };
+    }
+}
+
+function cleanupFileSilently(filePath) {
+    try {
+        if (filePath && fs.existsSync(filePath)) {
+            fs.unlinkSync(filePath);
+        }
+    } catch (_) {}
+}
+
+function saveBackupStatusSettings(entriesObj = {}) {
+    try {
+        const entries = Object.entries(entriesObj).filter(([key]) => String(key || '').trim() !== '');
+        if (!entries.length) return;
+        const stmt = db.prepare('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)');
+        const tx = db.transaction((items) => {
+            items.forEach(([k, v]) => {
+                stmt.run(String(k), v == null ? '' : String(v));
+            });
+        });
+        tx(entries);
+    } catch (_) {}
+}
+
+function readBackupStatusSettings() {
+    try {
+        const keys = [
+            'last_manual_backup_path',
+            'last_manual_backup_at',
+            'last_cloud_backup_status',
+            'last_cloud_backup_at',
+            'last_cloud_backup_error',
+            'last_synced_cloud_object_path',
+            'last_synced_cloud_at',
+            'auto_cloud_backup_on_quit'
+        ];
+        const placeholders = keys.map(() => '?').join(', ');
+        const rows = db.prepare(`SELECT key, value FROM settings WHERE key IN (${placeholders})`).all(...keys);
+        const result = {};
+        rows.forEach((row) => {
+            result[row.key] = row.value;
+        });
+        return result;
+    } catch (_) {
+        return {};
+    }
+}
+
+function verifyRestoreSourceIntegrity(sourcePath) {
+    const cleanPath = String(sourcePath || '').trim();
+    if (!cleanPath) return { valid: false, error: 'Backup file path is required.' };
+    if (!fs.existsSync(cleanPath)) return { valid: false, error: 'Backup file does not exist.' };
+
+    let testDb = null;
+    try {
+        testDb = new BetterSqlite3(cleanPath, { readonly: true, fileMustExist: true });
+        const check = testDb.pragma('integrity_check');
+        const status = check && check[0] ? check[0].integrity_check : 'unknown';
+        if (status !== 'ok') {
+            return { valid: false, error: `Backup integrity check failed: ${status}` };
+        }
+        return { valid: true };
+    } catch (error) {
+        return { valid: false, error: `Backup file validation failed: ${error.message}` };
+    } finally {
+        try {
+            if (testDb) testDb.close();
+        } catch (_) {}
+    }
+}
+
+function syncRestoredFileToAutoBackupMirrors(restoredDbPath) {
+    try {
+        const programRoot = getProgramRootPath();
+        const customPaths = getCustomStoragePaths();
+        const dataDir = customPaths.databaseDir || path.join(programRoot, 'DATA');
+        fs.mkdirSync(dataDir, { recursive: true });
+
+        const autoBackupFile = path.join(dataDir, 'accounting-auto-backup.db');
+        cleanupFileSilently(`${autoBackupFile}-shm`);
+        cleanupFileSilently(`${autoBackupFile}-wal`);
+        fs.copyFileSync(restoredDbPath, autoBackupFile);
+
+        const mirrorDbFile = path.join(dataDir, 'userData', 'accounting.db');
+        fs.mkdirSync(path.dirname(mirrorDbFile), { recursive: true });
+        cleanupFileSilently(`${mirrorDbFile}-shm`);
+        cleanupFileSilently(`${mirrorDbFile}-wal`);
+        fs.copyFileSync(restoredDbPath, mirrorDbFile);
+
+        cleanupFileSilently(path.join(dataDir, 'quit-backup-fallback-flag.json'));
+    } catch (_) {}
+}
+
+function cleanupRestoredEnvironmentState(targetDbPath, previousCompanyId, restoreMeta = {}) {
+    const dbDir = path.dirname(targetDbPath);
+    const defaultDataDir = path.join(getProgramRootPath(), 'DATA');
+    cleanupFileSilently(`${targetDbPath}-wal`);
+    cleanupFileSilently(`${targetDbPath}-shm`);
+
+    let restoredCompanyId = '';
+    let restoredDb = null;
+    try {
+        restoredDb = new BetterSqlite3(targetDbPath);
+        const row = restoredDb.prepare("SELECT value FROM settings WHERE key = 'company_id' LIMIT 1").get();
+        restoredCompanyId = row && row.value ? String(row.value).trim() : '';
+        restoredDb.prepare(`
+            DELETE FROM settings
+            WHERE key IN (
+                'bound_machine_id',
+                'license_certificate',
+                'license_signature',
+                'license_last_verified_at',
+                'license_clock_marker',
+                'last_manual_backup_path'
+            )
+        `).run();
+
+        if (restoreMeta.syncedCloudPath) {
+            const nowIso = new Date().toISOString();
+            const upsert = restoredDb.prepare('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)');
+            upsert.run('last_synced_cloud_object_path', String(restoreMeta.syncedCloudPath));
+            upsert.run('last_synced_cloud_at', nowIso);
+        }
+    } catch (_) {
+    } finally {
+        try {
+            if (restoredDb) restoredDb.close();
+        } catch (_) {}
+    }
+
+    const dirs = Array.from(new Set([dbDir, defaultDataDir]));
+    for (const dir of dirs) {
+        cleanupFileSilently(path.join(dir, 'sync_state.db'));
+        cleanupFileSilently(path.join(dir, 'sync_state.db-wal'));
+        cleanupFileSilently(path.join(dir, 'sync_state.db-shm'));
+        if (previousCompanyId && restoredCompanyId && previousCompanyId !== restoredCompanyId) {
+            cleanupFileSilently(path.join(dir, 'device_sync_identity.json'));
+        }
+        try {
+            fs.mkdirSync(dir, { recursive: true });
+            fs.writeFileSync(path.join(dir, 'pending_sync_rebind.flag'), new Date().toISOString(), 'utf8');
+        } catch (_) {}
+    }
+
+    syncRestoredFileToAutoBackupMirrors(targetDbPath);
+}
+
+async function restoreDatabaseFromPath(sourcePath, targetDbPath, restoreMeta = {}) {
+    let safetyBackup = null;
+    let dbClosed = false;
+    let prevCompanyId = '';
+
+    try {
+        const row = db.prepare("SELECT value FROM settings WHERE key = 'company_id' LIMIT 1").get();
+        prevCompanyId = row && row.value ? String(row.value).trim() : '';
+    } catch (_) {}
+
+    const integrity = verifyRestoreSourceIntegrity(sourcePath);
+    if (!integrity.valid) {
+        return { success: false, error: integrity.error, safetyBackup: null, needsRestart: false };
+    }
+
+    try {
+        safetyBackup = path.join(app.getPath('userData'), `pre-restore-${Date.now()}.db`);
+        await db.backup(safetyBackup);
+        db.close();
+        dbClosed = true;
+        global.__isRestoringDatabaseQuit = true;
+
+        cleanupFileSilently(`${targetDbPath}-wal`);
+        cleanupFileSilently(`${targetDbPath}-shm`);
+        fs.copyFileSync(sourcePath, targetDbPath);
+        cleanupRestoredEnvironmentState(targetDbPath, prevCompanyId, restoreMeta);
+
+        return { success: true, safetyBackup, needsRestart: true };
+    } catch (error) {
+        if (dbClosed && safetyBackup) {
+            try {
+                fs.copyFileSync(safetyBackup, targetDbPath);
+            } catch (rollbackErr) {
+                console.error('[restore-database] rollback failed:', rollbackErr);
+            }
+        }
+        return {
+            success: false,
+            error: error.message,
+            safetyBackup,
+            needsRestart: dbClosed
+        };
+    }
+}
+
+async function uploadQuitBackupToCloud(existingBackupFilePath) {
+    if (!isCloudBackupAllowedInCurrentRuntime()) {
+        return { success: false, skipped: true };
+    }
+    if (!existingBackupFilePath || !fs.existsSync(existingBackupFilePath)) {
+        return { success: false, skipped: true };
+    }
+    if (!isMultiDeviceAccount() || !isAutoCloudBackupOnQuitEnabled()) {
+        return { success: false, skipped: true };
+    }
+    const cfg = getSupabaseConfig();
+    if (!cfg.enabled) {
+        return { success: false, skipped: true };
+    }
+
+    try {
+        const cloudFileName = buildBackupFileName(CLOUD_BACKUP_FILE_PREFIX, CLOUD_BACKUP_FILE_TAG);
+        const uploadRes = await uploadFileToSupabase(existingBackupFilePath, {
+            fileName: cloudFileName,
+            note: 'رفع تلقائي عند إغلاق البرنامج',
+            trigger: 'auto_quit',
+            timeoutMs: 8500
+        });
+        if (uploadRes && uploadRes.success) {
+            const nowIso = new Date().toISOString();
+            saveBackupStatusSettings({
+                last_cloud_backup_status: 'success',
+                last_cloud_backup_at: nowIso,
+                last_cloud_backup_error: '',
+                last_synced_cloud_object_path: uploadRes.objectPath || '',
+                last_synced_cloud_at: uploadRes.uploadedAt || nowIso
+            });
+            return { success: true, cloud: uploadRes };
+        }
+        return { success: false, error: uploadRes?.error || '' };
+    } catch (error) {
+        return { success: false, error: error.message };
+    }
+}
+
+global.__shouldUploadQuitBackupToCloud = () => {
+    try {
+        return Boolean(
+            isCloudBackupAllowedInCurrentRuntime()
+            && isMultiDeviceAccount()
+            && isAutoCloudBackupOnQuitEnabled()
+            && getSupabaseConfig().enabled
+        );
+    } catch (_) {
+        return false;
+    }
+};
+
+global.__uploadQuitBackupToCloud = uploadQuitBackupToCloud;
+
+let isRestoreAuthHandlersRegistered = false;
+function registerRestoreAuthHandlers() {
+    if (isRestoreAuthHandlersRegistered) return;
+    isRestoreAuthHandlersRegistered = true;
+
+    const targetDbPath = db.name || path.join(app.getPath('userData'), 'accounting.db');
+
+    if (typeof ipcMain.removeHandler === 'function') {
+        ipcMain.removeHandler('restore-database');
+        ipcMain.removeHandler('restart-app');
+        ipcMain.removeHandler('list-cloud-backups');
+        ipcMain.removeHandler('restore-database-from-cloud');
+    }
+
+    ipcMain.handle('restore-database', async () => {
+        try {
+            const { canceled, filePaths } = await dialog.showOpenDialog({
+                title: 'استعادة نسخة احتياطية',
+                filters: [{ name: 'SQLite Database', extensions: ['db'] }],
+                properties: ['openFile']
+            });
+            if (canceled || !filePaths || filePaths.length === 0) {
+                return { success: false, canceled: true };
+            }
+            const chosenPath = filePaths[0];
+            const result = await restoreDatabaseFromPath(chosenPath, targetDbPath);
+            if (!result.success) return result;
+            return {
+                success: true,
+                restoredFrom: chosenPath,
+                safetyBackup: result.safetyBackup,
+                needsRestart: true
+            };
+        } catch (error) {
+            console.error('[restore-database] error:', error);
+            return { success: false, error: error.message };
+        }
+    });
+
+    ipcMain.handle('list-cloud-backups', async (_event, options = {}) => {
+        if (!isMultiDeviceAccount()) {
+            return { success: false, error: 'هذه الميزة غير مفعلة لهذا الحساب.' };
+        }
+        return listCloudBackups(options);
+    });
+
+    ipcMain.handle('restore-database-from-cloud', async (_event, payload = {}) => {
+        if (!isMultiDeviceAccount()) {
+            return { success: false, error: 'هذه الميزة غير مفعلة لهذا الحساب.' };
+        }
+        const objectPath = String(payload.objectPath || '').trim();
+        if (!objectPath) {
+            return { success: false, error: 'Cloud backup object path is required.' };
+        }
+        const downloaded = await downloadCloudBackupToTempFile(objectPath);
+        if (!downloaded.success) return downloaded;
+
+        const restored = await restoreDatabaseFromPath(downloaded.tempFilePath, targetDbPath, {
+            syncedCloudPath: downloaded.objectPath
+        });
+        cleanupFileSilently(downloaded.tempFilePath);
+        if (!restored.success) return restored;
+
+        return {
+            success: true,
+            restoredFrom: downloaded.objectPath,
+            safetyBackup: restored.safetyBackup,
+            needsRestart: true
+        };
+    });
+
+    ipcMain.handle('restart-app', () => {
+        try {
+            global.__isRestoringDatabaseQuit = true;
+            app.relaunch();
+            app.quit();
+            return { success: true };
+        } catch (error) {
+            console.error('[restart-app] Error:', error);
+            return { success: false, error: error.message };
+        }
+    });
+}
+
+function register() {
+    const targetDbPath = db.name || path.join(app.getPath('userData'), 'accounting.db');
+
+    ipcMain.handle('backup-database', async (_event, options = {}) => {
+        try {
+            const sharedDir = getSharedBackupRootPath();
+            const suggestedName = buildBackupFileName(MANUAL_BACKUP_FILE_PREFIX, LOCAL_BACKUP_FILE_TAG);
+            const defaultPath = path.join(sharedDir, suggestedName);
+
+            const { canceled, filePath } = await dialog.showSaveDialog({
+                title: 'حفظ نسخة احتياطية',
+                defaultPath,
+                filters: [{ name: 'SQLite Database', extensions: ['db'] }]
+            });
+
+            if (canceled || !filePath) {
+                return { success: false, canceled: true };
+            }
+
+            fs.mkdirSync(path.dirname(filePath), { recursive: true });
+            await db.backup(filePath);
+
+            const cloudRes = await uploadFileToSupabase(filePath, {
+                customerCode: options.customerCode,
+                prefix: options.prefix,
+                fileName: buildBackupFileName(CLOUD_BACKUP_FILE_PREFIX, CLOUD_BACKUP_FILE_TAG),
+                note: options.note,
+                trigger: 'manual'
+            });
+
+            const nowIso = new Date().toISOString();
+            const cloudDisabledInDev = Boolean(cloudRes && cloudRes.devBlocked);
+            const settingsUpdate = {
+                last_manual_backup_path: filePath,
+                last_manual_backup_at: nowIso
+            };
+            if (!cloudDisabledInDev) {
+                settingsUpdate.last_cloud_backup_status = cloudRes && cloudRes.success
+                    ? 'success'
+                    : (cloudRes && cloudRes.disabled ? 'disabled' : 'error');
+                settingsUpdate.last_cloud_backup_at = cloudRes && cloudRes.success ? nowIso : '';
+                settingsUpdate.last_cloud_backup_error = cloudRes && cloudRes.success ? '' : (cloudRes?.error || '');
+            }
+
+            if (cloudRes && cloudRes.success && cloudRes.objectPath) {
+                settingsUpdate.last_synced_cloud_object_path = cloudRes.objectPath;
+                settingsUpdate.last_synced_cloud_at = cloudRes.uploadedAt || nowIso;
+            }
+            saveBackupStatusSettings(settingsUpdate);
+
+            if (options.requireCloud && !cloudRes.success) {
+                return { success: false, error: cloudRes.error, path: filePath, cloud: cloudRes };
+            }
+
+            return { success: true, path: filePath, cloud: cloudRes };
+        } catch (error) {
+            console.error('[backup-database] error:', error);
+            return { success: false, error: error.message };
+        }
+    });
+
+    const triggerCloudBackupNow = async (options = {}) => {
+        let tempPath = null;
+        try {
+            tempPath = path.join(app.getPath('userData'), `${CLOUD_BACKUP_FILE_PREFIX}-${Date.now()}.db`);
+            await db.backup(tempPath);
+
+            const cloudFileName = buildBackupFileName(CLOUD_BACKUP_FILE_PREFIX, CLOUD_BACKUP_FILE_TAG);
+            const cloudRes = await uploadFileToSupabase(tempPath, {
+                customerCode: options.customerCode,
+                prefix: options.prefix,
+                fileName: cloudFileName,
+                note: options.note,
+                trigger: options.trigger || 'quick'
+            });
+
+            if (!cloudRes.success) {
+                saveBackupStatusSettings({
+                    last_cloud_backup_status: cloudRes.disabled ? 'disabled' : 'error',
+                    last_cloud_backup_at: '',
+                    last_cloud_backup_error: cloudRes.error || ''
+                });
+                return { success: false, error: cloudRes.error, cloud: cloudRes };
+            }
+
+            const nowIso = new Date().toISOString();
+            saveBackupStatusSettings({
+                last_cloud_backup_status: 'success',
+                last_cloud_backup_at: nowIso,
+                last_cloud_backup_error: '',
+                last_synced_cloud_object_path: cloudRes.objectPath || '',
+                last_synced_cloud_at: cloudRes.uploadedAt || nowIso
+            });
+
+            return { success: true, cloud: cloudRes };
+        } catch (error) {
+            saveBackupStatusSettings({
+                last_cloud_backup_status: 'error',
+                last_cloud_backup_at: '',
+                last_cloud_backup_error: error.message || ''
+            });
+            return { success: false, error: error.message };
+        } finally {
+            cleanupFileSilently(tempPath);
+        }
+    };
+
+    global.__triggerCloudBackupNow = triggerCloudBackupNow;
+
+    ipcMain.handle('backup-database-to-cloud', async (_event, options = {}) => {
+        return triggerCloudBackupNow(options);
+    });
+
+    ipcMain.handle('get-backup-status-summary', async () => {
+        const cfg = getSupabaseConfig();
+        const statusSettings = readBackupStatusSettings();
+        return {
+            success: true,
+            databasePath: targetDbPath,
+            backupRootPath: getSharedBackupRootPath(),
+            cloudConfigured: Boolean(cfg.enabled),
+            multiDeviceEnabled: isMultiDeviceAccount(),
+            autoCloudBackupOnQuit: isAutoCloudBackupOnQuitEnabled(),
+            myDeviceId: getBackupDeviceIdentity()?.deviceId || '',
+            cloudBucketName: cfg.bucketName || '',
+            cloudPrefix: cfg.cloudPrefix || '',
+            lastManualBackupPath: statusSettings.last_manual_backup_path || '',
+            lastManualBackupAt: statusSettings.last_manual_backup_at || '',
+            lastCloudBackupStatus: statusSettings.last_cloud_backup_status || 'never',
+            lastCloudBackupAt: statusSettings.last_cloud_backup_at || '',
+            lastCloudBackupError: statusSettings.last_cloud_backup_error || '',
+            lastSyncedCloudPath: statusSettings.last_synced_cloud_object_path || '',
+            lastSyncedCloudAt: statusSettings.last_synced_cloud_at || ''
+        };
+    });
+
+    ipcMain.handle('set-auto-cloud-backup-on-quit', async (_event, payload = {}) => {
+        const enabled = Boolean(payload && payload.enabled);
+        saveBackupStatusSettings({
+            auto_cloud_backup_on_quit: enabled ? '1' : '0'
+        });
+        return { success: true, enabled };
+    });
+
+    ipcMain.handle('get-cloud-sync-status', async () => {
+        return getCloudSyncStatus();
+    });
+
+    ipcMain.handle('choose-backup-folder', async () => {
+        try {
+            const { canceled, filePaths } = await dialog.showOpenDialog({
+                title: 'اختر مجلد النسخ الاحتياطية',
+                defaultPath: getSharedBackupRootPath(),
+                properties: ['openDirectory', 'createDirectory']
+            });
+            if (canceled || !filePaths || filePaths.length === 0) {
+                return { success: false, canceled: true };
+            }
+            const chosenDir = path.normalize(filePaths[0]);
+            fs.mkdirSync(chosenDir, { recursive: true });
+            saveCustomStoragePaths({ backupDir: chosenDir });
+            return { success: true, backupRootPath: chosenDir };
+        } catch (error) {
+            return { success: false, error: error.message };
+        }
+    });
+
+    ipcMain.handle('choose-database-folder', async () => {
+        try {
+            const currentDir = path.dirname(targetDbPath);
+            const { canceled, filePaths } = await dialog.showOpenDialog({
+                title: 'اختر مجلد قاعدة البيانات',
+                defaultPath: currentDir,
+                properties: ['openDirectory', 'createDirectory']
+            });
+            if (canceled || !filePaths || filePaths.length === 0) {
+                return { success: false, canceled: true };
+            }
+            const chosenDir = path.normalize(filePaths[0]);
+            if (path.resolve(chosenDir).toLowerCase() === path.resolve(currentDir).toLowerCase()) {
+                return { success: true, unchanged: true, databasePath: targetDbPath };
+            }
+            fs.mkdirSync(chosenDir, { recursive: true });
+            const nextDbPath = path.join(chosenDir, 'accounting.db');
+            if (!fs.existsSync(nextDbPath)) {
+                await db.backup(nextDbPath);
+            }
+            const oldIdentityPath = path.join(currentDir, 'device_sync_identity.json');
+            const newIdentityPath = path.join(chosenDir, 'device_sync_identity.json');
+            if (fs.existsSync(oldIdentityPath) && !fs.existsSync(newIdentityPath)) {
+                fs.copyFileSync(oldIdentityPath, newIdentityPath);
+            }
+            saveCustomStoragePaths({ databaseDir: chosenDir });
+            setTimeout(() => {
+                app.relaunch();
+                app.exit(0);
+            }, 400);
+            return { success: true, databasePath: nextDbPath, relaunching: true };
+        } catch (error) {
+            return { success: false, error: error.message };
+        }
+    });
+
+    registerRestoreAuthHandlers();
+}
+
+module.exports = {
+    register,
+    registerRestoreAuthHandlers
+};

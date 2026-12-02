@@ -31,12 +31,35 @@
                 <input id="confirmPassword" type="password" autocomplete="new-password">
             </div>
             <button type="submit" class="btn-primary" id="submitBtn" data-i18n="auth.loginBtn">دخول</button>
-            <div class="forgot-password-link" style="text-align: center; margin-top: 15px; display: flex; flex-direction: column; gap: 10px; align-items: center;">
+            <div class="forgot-password-link" style="text-align: center; margin-top: 14px; display: flex; flex-direction: column; gap: 8px; align-items: center;">
                 <a href="#" id="forgotPasswordBtn" style="color: #64748b; font-size: 13px; text-decoration: none;">هل نسيت كلمة المرور؟</a>
-                <button type="button" id="authRestoreBtn" class="btn-secondary" style="width: 100%; padding: 9px 12px; font-size: 13px; border-radius: 8px; cursor: pointer;" data-i18n="auth.restoreBackupBtn" hidden>استعادة نسخة احتياطية</button>
+                <button type="button" id="authRestoreBtn" class="btn-secondary auth-restore-local-btn" style="width: 100%; padding: 8px 12px; font-size: 13px; border-radius: 8px; cursor: pointer;" data-i18n="auth.restoreBackupBtn" hidden>استعادة نسخة احتياطية</button>
             </div>
             <div id="status" class="status"></div>
         </form>
+    </div>
+    <div id="authRestoreModal" class="recovery-modal-overlay" style="display: none;">
+        <div class="recovery-modal-card auth-restore-modal-card">
+            <div class="recovery-modal-header">
+                <h2 data-i18n="auth.restoreModalTitle">استعادة نسخة احتياطية</h2>
+                <button type="button" class="recovery-modal-close" id="closeAuthRestoreIconBtn" title="إغلاق">&times;</button>
+            </div>
+            <div id="authCloudRestoreWrap" class="auth-cloud-restore-wrap" hidden>
+                <div class="auth-cloud-restore-header">
+                    <span class="auth-cloud-restore-label" data-i18n="settings.cloudRestoreTitle">النسخ الاحتياطية السحابية</span>
+                    <button type="button" id="authRefreshCloudBtn" class="auth-cloud-refresh-btn" title="تحديث">↻</button>
+                </div>
+                <div id="authCloudBackupList" class="auth-cloud-list" role="listbox"></div>
+                <button type="button" id="authCloudRestoreBtn" class="auth-cloud-restore-btn" data-i18n="auth.cloudRestoreBtn" disabled>استعادة من السحابة</button>
+            </div>
+            <div class="auth-local-restore-section">
+                <button type="button" id="authLocalRestoreModalBtn" class="auth-local-restore-modal-btn" data-i18n="auth.localRestoreBtn">اختيار ملف نسخة من الجهاز</button>
+            </div>
+            <div id="authRestoreModalStatus" class="status auth-restore-modal-status"></div>
+            <div class="recovery-modal-actions">
+                <button type="button" class="btn-secondary" id="closeAuthRestoreBtn" data-i18n="common.actions.cancel">إلغاء</button>
+            </div>
+        </div>
     </div>
     <div id="recoveryModal" class="recovery-modal-overlay" style="display: none;">
         <div class="recovery-modal-card">
