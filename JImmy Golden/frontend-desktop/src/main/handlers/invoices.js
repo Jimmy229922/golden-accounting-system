@@ -2,6 +2,49 @@ const { ipcMain } = require('electron');
 const { db } = require('../db');
 const { requirePermission } = require('./auth');
 
+function getNextInvoiceNumberForType(type) {
+    const isSales = type === 'sales';
+    const table = isSales ? 'sales_invoices' : 'purchase_invoices';
+    const prefix = isSales ? 'SL' : 'PC';
+    const numberField = 'invoice_number';
+
+    const countResult = db.prepare(`SELECT COUNT(*) as count FROM ${table}`).get();
+    const maxPlainResult = db.prepare(`
+        SELECT MAX(CAST(TRIM(${numberField}) AS INTEGER)) as maxNum
+        FROM ${table}
+        WHERE TRIM(${numberField}) GLOB '[0-9]*'
+          AND CAST(TRIM(${numberField}) AS INTEGER) <= 9007199254740990
+    `).get();
+    const maxPrefixedResult = db.prepare(`
+        SELECT MAX(CAST(SUBSTR(TRIM(${numberField}), ${prefix.length + 2}) AS INTEGER)) as maxNum
+        FROM ${table}
+        WHERE UPPER(TRIM(${numberField})) GLOB @pattern
+          AND CAST(SUBSTR(TRIM(${numberField}), ${prefix.length + 2}) AS INTEGER) <= 9007199254740990
+    `).get({ pattern: `${prefix}-[0-9]*` });
+
+    const candidates = [
+        Number(countResult?.count || 0),
+        Number(maxPlainResult?.maxNum || 0),
+        Number(maxPrefixedResult?.maxNum || 0)
+    ].filter((value) => Number.isSafeInteger(value) && value >= 0);
+
+    let nextNumber = (candidates.length ? Math.max(...candidates) : 0) + 1;
+    const existsStmt = db.prepare(`
+        SELECT 1
+        FROM ${table}
+        WHERE UPPER(TRIM(${numberField})) = UPPER(TRIM(?))
+        LIMIT 1
+    `);
+
+    let nextCode = `${prefix}-${String(nextNumber).padStart(4, '0')}`;
+    while (existsStmt.get(nextCode)) {
+        nextNumber += 1;
+        nextCode = `${prefix}-${String(nextNumber).padStart(4, '0')}`;
+    }
+
+    return nextCode;
+}
+
 function register() {
     ipcMain.handle('get-invoice-with-details', (event, { id, type }) => {
         try {
@@ -33,32 +76,7 @@ function register() {
     // --- Helper: Get Next Invoice Number ---
     ipcMain.handle('get-next-invoice-number', (event, type) => {
         try {
-            let table, prefix;
-            if (type === 'sales') {
-                table = 'sales_invoices';
-                prefix = 'SL';
-            } else if (type === 'purchase') {
-                table = 'purchase_invoices';
-                prefix = 'PC';
-            } else {
-                // Default fallback
-                table = type === 'sales' ? 'sales_invoices' : 'purchase_invoices';
-                prefix = type === 'sales' ? 'SL' : 'PC';
-            }
-
-            const numberField = 'invoice_number';
-            
-            // Use COUNT to get actual number of invoices, not MAX(id) which can be misleading after deletions
-            const countResult = db.prepare(`SELECT COUNT(*) as count FROM ${table}`).get();
-            // Also get the max number to avoid duplicates
-            const maxNumberResult = db.prepare(`SELECT MAX(CAST(${numberField} AS INTEGER)) as maxNum FROM ${table} WHERE ${numberField} GLOB '[0-9]*'`).get();
-            
-            const nextFromCount = (countResult.count || 0) + 1;
-            const nextFromMaxNumber = (maxNumberResult.maxNum || 0) + 1;
-            
-            // Return the higher value to avoid duplicates with prefix
-            const nextNumber = Math.max(nextFromCount, nextFromMaxNumber);
-            return `${prefix}-${String(nextNumber).padStart(4, '0')}`;
+            return getNextInvoiceNumberForType(type);
         } catch (error) {
             return '1';
         }
