@@ -537,39 +537,13 @@ async function saveExpense(event) {
 }
 
 async function exportPdf() {
-    const filters = getFilters();
-    const startDate = filters.startDate;
-    const endDate = filters.endDate;
-    const currentRows = state.rows.slice();
-    document.getElementById('printRange').textContent = startDate || endDate
-        ? `الفترة: ${startDate || 'البداية'} إلى ${endDate || 'اليوم'}`
-        : '';
+    if (!window.pettyExpensesPdf || typeof window.pettyExpensesPdf.exportPdf !== 'function') {
+        showMessage('تعذر تحميل وحدة تصدير PDF', 'error');
+        return;
+    }
 
-    const exportResult = await window.electronAPI.getPettyExpenses({
-        ...filters,
-        page: 1,
-        pageSize: 100000
+    await window.pettyExpensesPdf.exportPdf({
+        filters: getFilters(),
+        showMessage
     });
-
-    if (exportResult && exportResult.success) {
-        state.rows = Array.isArray(exportResult.rows) ? exportResult.rows : [];
-        renderRows();
-    }
-
-    document.body.classList.add('petty-pdf-mode');
-    await new Promise((resolve) => requestAnimationFrame(resolve));
-
-    try {
-        const date = today();
-        const result = await window.electronAPI.savePettyExpensesPdf({ defaultName: `Petty_Expenses_${date}.pdf` });
-        if (result && result.success) {
-            showMessage('تم حفظ ملف PDF بنجاح', 'success');
-        } else if (result && !result.canceled) {
-            showMessage(result.error || 'تعذر حفظ ملف PDF', 'error');
-        }
-    } finally {
-        document.body.classList.remove('petty-pdf-mode');
-        state.rows = currentRows;
-        renderRows();
-    }
 }
