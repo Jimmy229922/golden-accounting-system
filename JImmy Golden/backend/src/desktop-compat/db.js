@@ -531,6 +531,7 @@ function initDB() {
             ton_price REAL NOT NULL DEFAULT 0,
             total_usd REAL NOT NULL DEFAULT 0,
             discount_usd REAL NOT NULL DEFAULT 0,
+            bank_remaining_usd REAL NOT NULL DEFAULT 0,
             net_usd REAL NOT NULL DEFAULT 0,
             remaining_type TEXT DEFAULT 'percent',
             remaining_value REAL NOT NULL DEFAULT 0,
@@ -543,6 +544,7 @@ function initDB() {
     runAddColumnMigration("ALTER TABLE under_collection_records ADD COLUMN remaining_value REAL NOT NULL DEFAULT 0", 'under_collection_records', 'remaining_value');
     runAddColumnMigration("ALTER TABLE under_collection_records ADD COLUMN remaining_usd REAL NOT NULL DEFAULT 0", 'under_collection_records', 'remaining_usd');
     runAddColumnMigration("ALTER TABLE under_collection_records ADD COLUMN discount_usd REAL NOT NULL DEFAULT 0", 'under_collection_records', 'discount_usd');
+    runAddColumnMigration("ALTER TABLE under_collection_records ADD COLUMN bank_remaining_usd REAL NOT NULL DEFAULT 0", 'under_collection_records', 'bank_remaining_usd');
     runAddColumnMigration("ALTER TABLE under_collection_records ADD COLUMN net_usd REAL NOT NULL DEFAULT 0", 'under_collection_records', 'net_usd');
     runAddColumnMigration("ALTER TABLE under_collection_records ADD COLUMN operation_expense_id INTEGER", 'under_collection_records', 'operation_expense_id');
     runAddColumnMigration("ALTER TABLE under_collection_records ADD COLUMN items_json TEXT", 'under_collection_records', 'items_json');
@@ -581,6 +583,10 @@ function initDB() {
     runAddColumnMigration('ALTER TABLE export_revenues ADD COLUMN invoice_number TEXT', 'export_revenues', 'invoice_number');
     runAddColumnMigration('ALTER TABLE export_revenues ADD COLUMN under_collection_id INTEGER', 'export_revenues', 'under_collection_id');
     runAddColumnMigration('ALTER TABLE export_revenues ADD COLUMN discount_usd REAL NOT NULL DEFAULT 0', 'export_revenues', 'discount_usd');
+    runAddColumnMigration('ALTER TABLE export_revenues ADD COLUMN bank_remaining_amount REAL NOT NULL DEFAULT 0', 'export_revenues', 'bank_remaining_amount');
+    runAddColumnMigration("ALTER TABLE export_revenues ADD COLUMN bank_remaining_currency TEXT DEFAULT 'دولار'", 'export_revenues', 'bank_remaining_currency');
+    runAddColumnMigration('ALTER TABLE export_revenues ADD COLUMN bank_remaining_rate REAL NOT NULL DEFAULT 0', 'export_revenues', 'bank_remaining_rate');
+    runAddColumnMigration('ALTER TABLE export_revenues ADD COLUMN bank_remaining_usd REAL NOT NULL DEFAULT 0', 'export_revenues', 'bank_remaining_usd');
     runAddColumnMigration('ALTER TABLE export_revenues ADD COLUMN items_json TEXT', 'export_revenues', 'items_json');
 
     db.exec(`

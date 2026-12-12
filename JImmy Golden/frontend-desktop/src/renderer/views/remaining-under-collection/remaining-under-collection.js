@@ -517,39 +517,83 @@ async function saveRecord(event) {
 }
 
 async function exportPdf() {
-    const filters = getFilters();
-    const startDate = filters.startDate;
-    const endDate = filters.endDate;
-    const currentRows = state.rows.slice();
-    document.getElementById('printRange').textContent = startDate || endDate
-        ? `الفترة: ${startDate || 'البداية'} إلى ${endDate || 'اليوم'}`
-        : '';
+    const exporter = window.tablePdfExport;
+    if (!exporter?.exportTablePdf) {
+        showMessage('تعذر تحميل وحدة تصدير PDF', 'error');
+        return;
+    }
 
+    const filters = getFilters();
     const exportResult = await window.electronAPI.getRemainingUnderCollectionRecords({
         ...filters,
         page: 1,
         pageSize: 100000
     });
 
-    if (exportResult && exportResult.success) {
-        state.rows = Array.isArray(exportResult.rows) ? exportResult.rows : [];
-        renderRows();
+    if (!exportResult || !exportResult.success) {
+        showMessage((exportResult && exportResult.error) || 'تعذر تحميل البيانات للتصدير', 'error');
+        return;
     }
 
-    document.body.classList.add('petty-pdf-mode');
-    await new Promise((resolve) => requestAnimationFrame(resolve));
+    const rows = Array.isArray(exportResult.rows) ? exportResult.rows : [];
+    const totalCount = Number(exportResult.total) || rows.length;
+    const sumInvoiceTotal = rows.reduce((sum, r) => sum + (Number(r.invoice_total) || 0), 0);
+    const sumArrival = rows.reduce((sum, r) => sum + (Number(r.arrival_amount) || 0), 0);
+    const sumRemaining = rows.reduce((sum, r) => sum + (Number(r.remaining_amount) || 0), 0);
+    const totalAmount = Number(exportResult.totalAmount) || sumInvoiceTotal;
 
-    try {
-        const date = today();
-        const result = await window.electronAPI.saveRemainingUnderCollectionPdf({ defaultName: `Remaining_Under_Collection_${date}.pdf` });
-        if (result && result.success) {
-            showMessage('تم حفظ ملف PDF بنجاح', 'success');
-        } else if (result && !result.canceled) {
-            showMessage(result.error || 'تعذر حفظ ملف PDF', 'error');
-        }
-    } finally {
-        document.body.classList.remove('petty-pdf-mode');
-        state.rows = currentRows;
-        renderRows();
-    }
+    const metaItems = [
+        { label: 'الفترة', value: exporter.buildPeriodText(filters.startDate, filters.endDate) }
+    ];
+    if (filters.statement) metaItems.push({ label: 'البيان', value: filters.statement });
+
+    await exporter.exportTablePdf({
+        title: 'بيان المتبقي من تحت التحصيل',
+        sectionTitle: 'بيان المتبقي من تحت التحصيل',
+        defaultName: `بيان_المتبقي_من_تحت_التحصيل_${today()}.pdf`,
+        landscape: true,
+        metaItems,
+        cards: [
+            { label: 'إجمالي الفواتير ($)', value: `${formatMoney(totalAmount)} $`, icon: 'fa-dollar-sign', tone: 'balance' },
+            { label: 'إجمالي الوصول ($)', value: `${formatMoney(sumArrival)} $`, icon: 'fa-hand-holding-usd', tone: 'sales' },
+            { label: 'إجمالي المتبقي ($)', value: `${formatMoney(sumRemaining)} $`, icon: 'fa-clock', tone: 'purchase' },
+            { label: 'عدد السجلات', value: totalCount.toLocaleString('en-US'), icon: 'fa-file-invoice', tone: 'receipt' }
+        ],
+        columns: [
+            { header: '#', cellClass: 'idx-cell', render: (_row, idx) => String(idx + 1) },
+            { header: 'التسلسل', render: (row) => `<span class="doc-pill">${escapeHtml(row.document_number || '—')}</span>` },
+            { header: 'التاريخ', cellClass: 'date-cell', render: (row) => escapeHtml(row.record_date || '') },
+            { header: 'البيان', cellClass: 'text-cell', render: (row) => escapeHtml(row.statement || '—') },
+            { header: 'إجمالي الفاتورة ($)', cellClass: 'amount', render: (row) => `${formatMoney(row.invoice_total)} $` },
+            { header: 'تاريخ الوصول', cellClass: 'date-cell', render: (row) => escapeHtml(row.arrival_date || '—') },
+            { header: 'الوصول من الفاتورة ($)', cellClass: 'amount debit', render: (row) => `${formatMoney(row.arrival_amount)} $` },
+            { header: 'المتبقي من الفاتورة ($)', cellClass: 'amount credit', render: (row) => `${formatMoney(row.remaining_amount)} $` },
+            {
+                header: 'الحالة',
+                render: (row) => {
+                    const isFullyPaid = (Number(row.is_collected) === 1 || (Number(row.remaining_amount) || 0) <= 0) && Number(row.invoice_total) > 0;
+                    return isFullyPaid
+                        ? '<span class="type-pill tone-sales"><i class="fas fa-check-circle"></i> تم التحصيل</span>'
+                        : '<span class="type-pill tone-purchase"><i class="fas fa-clock"></i> تحت التحصيل</span>';
+                }
+            }
+        ],
+        rows,
+        emptyText: 'لا توجد سجلات بيان المتبقي من تحت التحصيل',
+        totalsRow: [
+            { text: `الإجماليات (${totalCount.toLocaleString('en-US')} سجل)`, colspan: 4 },
+            { text: `${formatMoney(sumInvoiceTotal)} $`, cls: 'closing' },
+            { text: '—' },
+            { text: `${formatMoney(sumArrival)} $`, cls: 'debit' },
+            { text: `${formatMoney(sumRemaining)} $`, cls: 'credit' },
+            { text: '' }
+        ],
+        closingItems: [
+            { label: 'إجمالي الفواتير ($)', value: `${formatMoney(sumInvoiceTotal)} $`, icon: 'fa-dollar-sign', cls: 'bal-balance' },
+            { label: 'إجمالي الوصول ($)', value: `${formatMoney(sumArrival)} $`, icon: 'fa-hand-holding-usd', cls: 'bal-positive' },
+            { label: 'إجمالي المتبقي ($)', value: `${formatMoney(sumRemaining)} $`, icon: 'fa-clock', cls: 'bal-negative' }
+        ],
+        savePdf: (payload) => window.electronAPI.saveRemainingUnderCollectionPdf(payload),
+        notify: showMessage
+    });
 }

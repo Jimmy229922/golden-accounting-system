@@ -794,39 +794,75 @@ async function saveRecord(event) {
 }
 
 async function exportPdf() {
-    const startDate = document.getElementById('startDate').value;
-    const endDate = document.getElementById('endDate').value;
-    const currentRows = state.rows.slice();
-    document.getElementById('printRange').textContent = startDate || endDate
-        ? `الفترة: ${startDate || 'البداية'} إلى ${endDate || 'اليوم'}`
-        : '';
+    const exporter = window.tablePdfExport;
+    if (!exporter?.exportTablePdf) {
+        showMessage('تعذر تحميل وحدة تصدير PDF', 'error');
+        return;
+    }
 
+    const filters = getFilters();
     const exportResult = await window.electronAPI.getLocalSales({
+        ...filters,
         page: 1,
-        pageSize: 100000,
-        startDate,
-        endDate
+        pageSize: 100000
     });
 
-    if (exportResult && exportResult.success) {
-        state.rows = Array.isArray(exportResult.rows) ? exportResult.rows : [];
-        renderRows();
+    if (!exportResult || !exportResult.success) {
+        showMessage((exportResult && exportResult.error) || 'تعذر تحميل البيانات للتصدير', 'error');
+        return;
     }
 
-    document.body.classList.add('petty-pdf-mode');
-    await new Promise((resolve) => requestAnimationFrame(resolve));
+    const rows = Array.isArray(exportResult.rows) ? exportResult.rows : [];
+    const totalAmount = Number(exportResult.totalAmount) || rows.reduce((sum, r) => sum + (Number(r.total) || 0), 0);
+    const totalQuantity = Number(exportResult.totalQuantity) || rows.reduce((sum, r) => sum + (Number(r.quantity) || 0), 0);
+    const totalCount = Number(exportResult.total) || rows.length;
 
-    try {
-        const date = today();
-        const result = await window.electronAPI.saveLocalSalesPdf({ defaultName: `Local_Sales_${date}.pdf` });
-        if (result && result.success) {
-            showMessage('تم حفظ ملف PDF بنجاح', 'success');
-        } else if (result && !result.canceled) {
-            showMessage(result.error || 'تعذر حفظ ملف PDF', 'error');
-        }
-    } finally {
-        document.body.classList.remove('petty-pdf-mode');
-        state.rows = currentRows;
-        renderRows();
-    }
+    const filterCustomerSelect = document.getElementById('filterCustomerId');
+    const selectedCustomerName = filterCustomerSelect && filterCustomerSelect.selectedIndex > 0
+        ? (filterCustomerSelect.options[filterCustomerSelect.selectedIndex]?.textContent || '').trim()
+        : '';
+
+    const metaItems = [
+        { label: 'الفترة', value: exporter.buildPeriodText(filters.startDate, filters.endDate) }
+    ];
+    if (selectedCustomerName) metaItems.push({ label: 'العميل', value: selectedCustomerName });
+
+    await exporter.exportTablePdf({
+        title: 'كشف المبيعات المحلية',
+        sectionTitle: 'كشف المبيعات المحلية',
+        defaultName: `كشف_المبيعات_المحلية_${today()}.pdf`,
+        landscape: true,
+        metaItems,
+        cards: [
+            { label: 'إجمالي الكمية', value: formatDecimalNumber(totalQuantity), icon: 'fa-scale-balanced', tone: 'receipt' },
+            { label: 'إجمالي المبيعات', value: `${formatNumber(totalAmount)} ج.م`, icon: 'fa-cash-register', tone: 'sales' },
+            { label: 'عدد السجلات', value: totalCount.toLocaleString('en-US'), icon: 'fa-file-invoice', tone: 'balance' }
+        ],
+        columns: [
+            { header: '#', cellClass: 'idx-cell', render: (_row, idx) => String(idx + 1) },
+            { header: 'التسلسل', render: (row) => `<span class="doc-pill">${escapeHtml(row.document_number || '—')}</span>` },
+            { header: 'العميل', cellClass: 'text-cell', render: (row) => escapeHtml(row.customer_name || '—') },
+            { header: 'اليوم', render: (row) => escapeHtml(formatWeekday(row.record_date)) },
+            { header: 'التاريخ', cellClass: 'date-cell', render: (row) => escapeHtml(row.record_date || '') },
+            { header: 'الكمية', cellClass: 'amount', render: (row) => formatDecimalNumber(row.quantity) },
+            { header: 'السعر', cellClass: 'amount', render: (row) => formatDecimalNumber(row.price) },
+            { header: 'الإجمالي', cellClass: 'amount debit', render: (row) => `${formatNumber(row.total)} ج.م` },
+            { header: 'البيان', cellClass: 'text-cell', render: (row) => escapeHtml(row.statement || '—') }
+        ],
+        rows,
+        emptyText: 'لا توجد مبيعات محلية مسجلة',
+        totalsRow: [
+            { text: `الإجماليات (${totalCount.toLocaleString('en-US')} سجل)`, colspan: 5 },
+            { text: formatDecimalNumber(totalQuantity), cls: 'debit' },
+            { text: '' },
+            { text: `${formatNumber(totalAmount)} ج.م`, cls: 'closing' },
+            { text: '' }
+        ],
+        closingItems: [
+            { label: 'إجمالي الكمية', value: formatDecimalNumber(totalQuantity), icon: 'fa-scale-balanced', cls: 'bal-balance' },
+            { label: 'إجمالي المبيعات', value: `${formatNumber(totalAmount)} ج.م`, icon: 'fa-cash-register', cls: 'bal-positive' }
+        ],
+        savePdf: (payload) => window.electronAPI.saveLocalSalesPdf(payload),
+        notify: showMessage
+    });
 }

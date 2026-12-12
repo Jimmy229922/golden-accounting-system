@@ -2,6 +2,7 @@ const { app, BrowserWindow, dialog, ipcMain } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const { db } = require('../db');
+const { exportHtmlToPdf } = require('./utils');
 
 const DEFAULT_PAGE_SIZE = 50;
 
@@ -328,53 +329,20 @@ function register() {
             }
 
             const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
-            const summary = db.prepare(`
-                SELECT 
-                    COUNT(*) as totalCount,
-                    COALESCE(SUM(CASE WHEN u.net_usd > 0 OR u.discount_usd > 0 THEN u.net_usd ELSE u.total_usd END), 0) as totalBaseAmount,
-                    COALESCE(SUM(
-                        MAX(
-                            (CASE WHEN u.net_usd > 0 OR u.discount_usd > 0 THEN u.net_usd ELSE u.total_usd END),
-                            COALESCE(exp.total_paid, 0)
-                        )
-                    ), 0) as totalAmount,
-                    COALESCE(SUM(
-                        CASE 
-                            WHEN COALESCE(exp.total_paid, 0) > (CASE WHEN u.net_usd > 0 OR u.discount_usd > 0 THEN u.net_usd ELSE u.total_usd END) THEN 
-                                COALESCE(exp.total_paid, 0) - (CASE WHEN u.net_usd > 0 OR u.discount_usd > 0 THEN u.net_usd ELSE u.total_usd END)
-                            ELSE 0
-                        END
-                    ), 0) as totalSurplus,
-                    COALESCE(SUM(
-                        CASE 
-                            WHEN COALESCE(exp.total_paid, 0) > 0 THEN 
-                                COALESCE(exp.total_paid, 0)
-                            WHEN u.is_collected = 1 THEN 
-                                CASE 
-                                    WHEN u.remaining_usd > 0 THEN MAX(0, (CASE WHEN u.net_usd > 0 OR u.discount_usd > 0 THEN u.net_usd ELSE u.total_usd END) - u.remaining_usd)
-                                    ELSE (CASE WHEN u.net_usd > 0 OR u.discount_usd > 0 THEN u.net_usd ELSE u.total_usd END)
-                                END
-                            ELSE 0
-                        END
-                    ), 0) as totalCollected,
-                    COALESCE(SUM(
-                        CASE 
-                            WHEN COALESCE(exp.total_paid, 0) > 0 THEN 
-                                MAX(0, (CASE WHEN u.net_usd > 0 OR u.discount_usd > 0 THEN u.net_usd ELSE u.total_usd END) - COALESCE(exp.total_paid, 0))
-                            WHEN u.is_collected = 1 THEN 
-                                CASE 
-                                    WHEN u.remaining_usd > 0 THEN MIN(u.remaining_usd, (CASE WHEN u.net_usd > 0 OR u.discount_usd > 0 THEN u.net_usd ELSE u.total_usd END))
-                                    ELSE 0
-                                END
-                            ELSE (CASE WHEN u.net_usd > 0 OR u.discount_usd > 0 THEN u.net_usd ELSE u.total_usd END)
-                        END
-                    ), 0) as totalRemaining,
-                    COALESCE(SUM(COALESCE(u.discount_usd, 0)), 0) as totalDiscount,
-                    COUNT(CASE WHEN COALESCE(u.discount_usd, 0) > 0 THEN 1 END) as discountedCount
-                FROM under_collection_records u
+            const netExpr = '(CASE WHEN u.net_usd > 0 OR COALESCE(u.discount_usd, 0) > 0 THEN u.net_usd ELSE u.total_usd END)';
+            const coveredExpr = '(COALESCE(exp.total_paid, 0) + COALESCE(exp.total_bank_usd, 0))';
+            const remainingExpr = `
+                CASE
+                    WHEN ${coveredExpr} > 0 THEN MAX(0, ROUND(${netExpr} - ${coveredExpr}, 2))
+                    WHEN u.is_collected = 1 AND u.remaining_usd > 0 THEN MIN(u.remaining_usd, ${netExpr})
+                    WHEN u.is_collected = 1 AND u.remaining_usd = 0 THEN 0
+                    ELSE ${netExpr}
+                END
+            `;
+            const expJoinSql = `
                 LEFT JOIN (
-                    SELECT 
-                        CASE 
+                    SELECT
+                        CASE
                             WHEN e.under_collection_id IS NOT NULL AND EXISTS (SELECT 1 FROM under_collection_records u_chk WHERE u_chk.id = e.under_collection_id)
                                 THEN e.under_collection_id
                             ELSE (
@@ -385,11 +353,48 @@ function register() {
                                 LIMIT 1
                             )
                         END as target_uc_id,
-                        SUM(e.amount) as total_paid
+                        SUM(e.amount) as total_paid,
+                        SUM(COALESCE(e.bank_remaining_usd, 0)) as total_bank_usd,
+                        SUM(CASE WHEN COALESCE(e.bank_remaining_currency, 'دولار') != 'جنيه' THEN COALESCE(e.bank_remaining_amount, 0) ELSE 0 END) as total_bank_usd_raw,
+                        SUM(CASE WHEN e.bank_remaining_currency = 'جنيه' THEN COALESCE(e.bank_remaining_amount, 0) ELSE 0 END) as total_bank_egp
                     FROM export_revenues e
                     WHERE (e.under_collection_id IS NOT NULL) OR (e.invoice_number IS NOT NULL AND TRIM(e.invoice_number) != '')
                     GROUP BY target_uc_id
                 ) exp ON u.id = exp.target_uc_id
+            `;
+
+            const summary = db.prepare(`
+                SELECT 
+                    COUNT(*) as totalCount,
+                    COALESCE(SUM(${netExpr}), 0) as totalBaseAmount,
+                    COALESCE(SUM(MAX(${netExpr}, ${coveredExpr})), 0) as totalAmount,
+                    COALESCE(SUM(
+                        CASE 
+                            WHEN ${coveredExpr} > ${netExpr} THEN ${coveredExpr} - ${netExpr}
+                            ELSE 0
+                        END
+                    ), 0) as totalSurplus,
+                    COALESCE(SUM(
+                        CASE 
+                            WHEN COALESCE(exp.total_paid, 0) > 0 THEN COALESCE(exp.total_paid, 0)
+                            WHEN ${coveredExpr} > 0 THEN 0
+                            WHEN u.is_collected = 1 THEN 
+                                CASE 
+                                    WHEN u.remaining_usd > 0 THEN MAX(0, ${netExpr} - u.remaining_usd)
+                                    ELSE ${netExpr}
+                                END
+                            ELSE 0
+                        END
+                    ), 0) as totalCollected,
+                    COALESCE(SUM(${remainingExpr}), 0) as totalRemaining,
+                    COALESCE(SUM(COALESCE(u.discount_usd, 0)), 0) as totalDiscount,
+                    COUNT(CASE WHEN COALESCE(u.discount_usd, 0) > 0 THEN 1 END) as discountedCount,
+                    COALESCE(SUM(COALESCE(exp.total_bank_usd, 0)), 0) as totalBankRemainingUsd,
+                    COALESCE(SUM(COALESCE(exp.total_bank_usd_raw, 0)), 0) as totalBankRemainingUsdRaw,
+                    COALESCE(SUM(COALESCE(exp.total_bank_egp, 0)), 0) as totalBankRemainingEgp,
+                    COUNT(CASE WHEN COALESCE(exp.total_bank_usd, 0) > 0.005 THEN 1 END) as bankRemainingCount
+                FROM under_collection_records u
+                ${expJoinSql}
                 ${whereSql}
             `).get(args) || {};
             const total = summary.totalCount || 0;
@@ -400,6 +405,10 @@ function register() {
             const totalRemaining = summary.totalRemaining || 0;
             const totalDiscount = summary.totalDiscount || 0;
             const discountedCount = summary.discountedCount || 0;
+            const totalBankRemainingUsd = summary.totalBankRemainingUsd || 0;
+            const totalBankRemainingUsdRaw = summary.totalBankRemainingUsdRaw || 0;
+            const totalBankRemainingEgp = summary.totalBankRemainingEgp || 0;
+            const bankRemainingCount = summary.bankRemainingCount || 0;
             const discountedWhereSql = where.length
                 ? `WHERE ${where.join(' AND ')} AND COALESCE(u.discount_usd, 0) > 0`
                 : 'WHERE COALESCE(u.discount_usd, 0) > 0';
@@ -414,42 +423,46 @@ function register() {
                     u.ton_price,
                     u.total_usd,
                     u.discount_usd,
-                    CASE 
-                        WHEN u.net_usd > 0 OR u.discount_usd > 0 THEN u.net_usd 
-                        ELSE u.total_usd 
-                    END as net_usd,
+                    ${netExpr} as net_usd,
                     COALESCE(exp.total_paid, 0) as total_paid,
+                    COALESCE(exp.total_bank_usd, 0) as bank_remaining_usd,
+                    ${remainingExpr} as remaining_usd,
                     CASE 
-                        WHEN COALESCE(exp.total_paid, 0) > 0 THEN 
-                            MAX(0, (CASE WHEN u.net_usd > 0 OR u.discount_usd > 0 THEN u.net_usd ELSE u.total_usd END) - COALESCE(exp.total_paid, 0))
-                        WHEN u.is_collected = 1 AND u.remaining_usd > 0 THEN u.remaining_usd
-                        WHEN u.is_collected = 1 AND u.remaining_usd = 0 THEN 0
-                        ELSE (CASE WHEN u.net_usd > 0 OR u.discount_usd > 0 THEN u.net_usd ELSE u.total_usd END)
-                    END as remaining_usd,
-                    CASE 
-                        WHEN COALESCE(exp.total_paid, 0) > 0 THEN 1 
+                        WHEN ${coveredExpr} > 0 THEN 1 
                         ELSE u.is_collected 
                     END as is_collected
                 FROM under_collection_records u
-                LEFT JOIN (
-                    SELECT 
-                        CASE 
-                            WHEN e.under_collection_id IS NOT NULL AND EXISTS (SELECT 1 FROM under_collection_records u_chk WHERE u_chk.id = e.under_collection_id)
-                                THEN e.under_collection_id
-                            ELSE (
-                                SELECT u_fb.id
-                                FROM under_collection_records u_fb
-                                WHERE LOWER(TRIM(u_fb.invoice_number)) = LOWER(TRIM(e.invoice_number))
-                                ORDER BY u_fb.id DESC
-                                LIMIT 1
-                            )
-                        END as target_uc_id,
-                        SUM(e.amount) as total_paid
-                    FROM export_revenues e
-                    WHERE (e.under_collection_id IS NOT NULL) OR (e.invoice_number IS NOT NULL AND TRIM(e.invoice_number) != '')
-                    GROUP BY target_uc_id
-                ) exp ON u.id = exp.target_uc_id
+                ${expJoinSql}
                 ${discountedWhereSql}
+                ORDER BY u.record_date DESC, u.id DESC
+            `).all(args);
+            const bankRemainingWhereSql = where.length
+                ? `WHERE ${where.join(' AND ')} AND COALESCE(exp.total_bank_usd, 0) > 0.005`
+                : 'WHERE COALESCE(exp.total_bank_usd, 0) > 0.005';
+            const bankRemainingRows = db.prepare(`
+                SELECT 
+                    u.id,
+                    u.document_number,
+                    u.record_date,
+                    u.statement,
+                    u.invoice_number,
+                    u.tons_count,
+                    u.ton_price,
+                    u.total_usd,
+                    u.discount_usd,
+                    ${netExpr} as net_usd,
+                    COALESCE(exp.total_paid, 0) as total_paid,
+                    COALESCE(exp.total_bank_usd, 0) as bank_remaining_usd,
+                    COALESCE(exp.total_bank_usd_raw, 0) as bank_remaining_usd_raw,
+                    COALESCE(exp.total_bank_egp, 0) as bank_remaining_egp,
+                    ${remainingExpr} as remaining_usd,
+                    CASE 
+                        WHEN ${coveredExpr} > 0 THEN 1 
+                        ELSE u.is_collected 
+                    END as is_collected
+                FROM under_collection_records u
+                ${expJoinSql}
+                ${bankRemainingWhereSql}
                 ORDER BY u.record_date DESC, u.id DESC
             `).all(args);
             const remainingRows = db.prepare(`
@@ -462,48 +475,17 @@ function register() {
                         u.invoice_number,
                         u.total_usd,
                         u.discount_usd,
-                        CASE 
-                            WHEN u.net_usd > 0 OR u.discount_usd > 0 THEN u.net_usd 
-                            ELSE u.total_usd 
-                        END as net_usd,
+                        ${netExpr} as net_usd,
                         COALESCE(exp.total_paid, 0) as total_paid,
+                        COALESCE(exp.total_bank_usd, 0) as bank_remaining_usd,
+                        ${remainingExpr} as remaining_usd,
                         CASE 
-                            WHEN COALESCE(exp.total_paid, 0) > 0 THEN 
-                                MAX(0, (CASE WHEN u.net_usd > 0 OR u.discount_usd > 0 THEN u.net_usd ELSE u.total_usd END) - COALESCE(exp.total_paid, 0))
-                            WHEN u.is_collected = 1 AND u.remaining_usd > 0 THEN u.remaining_usd
-                            WHEN u.is_collected = 1 AND u.remaining_usd = 0 THEN 0
-                            ELSE (CASE WHEN u.net_usd > 0 OR u.discount_usd > 0 THEN u.net_usd ELSE u.total_usd END)
-                        END as remaining_usd,
-                        CASE 
-                            WHEN (CASE WHEN u.net_usd > 0 OR u.discount_usd > 0 THEN u.net_usd ELSE u.total_usd END) > 0 THEN
-                                ROUND((CASE 
-                                    WHEN COALESCE(exp.total_paid, 0) > 0 THEN 
-                                        MAX(0, (CASE WHEN u.net_usd > 0 OR u.discount_usd > 0 THEN u.net_usd ELSE u.total_usd END) - COALESCE(exp.total_paid, 0))
-                                    WHEN u.is_collected = 1 AND u.remaining_usd > 0 THEN u.remaining_usd
-                                    WHEN u.is_collected = 1 AND u.remaining_usd = 0 THEN 0
-                                    ELSE (CASE WHEN u.net_usd > 0 OR u.discount_usd > 0 THEN u.net_usd ELSE u.total_usd END)
-                                END) / (CASE WHEN u.net_usd > 0 OR u.discount_usd > 0 THEN u.net_usd ELSE u.total_usd END) * 100, 2)
+                            WHEN ${netExpr} > 0 THEN
+                                ROUND((${remainingExpr}) / ${netExpr} * 100, 2)
                             ELSE 0
                         END as remaining_percent
                     FROM under_collection_records u
-                    LEFT JOIN (
-                        SELECT 
-                            CASE 
-                                WHEN e.under_collection_id IS NOT NULL AND EXISTS (SELECT 1 FROM under_collection_records u_chk WHERE u_chk.id = e.under_collection_id)
-                                    THEN e.under_collection_id
-                                ELSE (
-                                    SELECT u_fb.id
-                                    FROM under_collection_records u_fb
-                                    WHERE LOWER(TRIM(u_fb.invoice_number)) = LOWER(TRIM(e.invoice_number))
-                                    ORDER BY u_fb.id DESC
-                                    LIMIT 1
-                                )
-                            END as target_uc_id,
-                            SUM(e.amount) as total_paid
-                        FROM export_revenues e
-                        WHERE (e.under_collection_id IS NOT NULL) OR (e.invoice_number IS NOT NULL AND TRIM(e.invoice_number) != '')
-                        GROUP BY target_uc_id
-                    ) exp ON u.id = exp.target_uc_id
+                    ${expJoinSql}
                     ${whereSql}
                 ) rem_sub
                 WHERE rem_sub.remaining_usd > 0.005
@@ -530,61 +512,31 @@ function register() {
                     u.ton_price, 
                     u.total_usd,
                     u.discount_usd, 
-                    CASE 
-                        WHEN u.net_usd > 0 OR u.discount_usd > 0 THEN u.net_usd 
-                        ELSE u.total_usd 
-                    END as net_usd,
+                    ${netExpr} as net_usd,
                     COALESCE(exp.total_paid, 0) as total_paid,
+                    COALESCE(exp.total_bank_usd, 0) as bank_remaining_usd,
+                    COALESCE(exp.total_bank_usd_raw, 0) as bank_remaining_usd_raw,
+                    COALESCE(exp.total_bank_egp, 0) as bank_remaining_egp,
                     CASE 
-                        WHEN COALESCE(exp.total_paid, 0) > (CASE WHEN u.net_usd > 0 OR u.discount_usd > 0 THEN u.net_usd ELSE u.total_usd END) THEN 
-                            ROUND(COALESCE(exp.total_paid, 0) - (CASE WHEN u.net_usd > 0 OR u.discount_usd > 0 THEN u.net_usd ELSE u.total_usd END), 2)
+                        WHEN ${coveredExpr} > ${netExpr} THEN ROUND(${coveredExpr} - ${netExpr}, 2)
                         ELSE 0
                     END as surplus_usd,
+                    ${remainingExpr} as remaining_usd,
                     CASE 
-                        WHEN COALESCE(exp.total_paid, 0) > 0 THEN 
-                            MAX(0, (CASE WHEN u.net_usd > 0 OR u.discount_usd > 0 THEN u.net_usd ELSE u.total_usd END) - COALESCE(exp.total_paid, 0))
-                        WHEN u.is_collected = 1 AND u.remaining_usd > 0 THEN u.remaining_usd
-                        WHEN u.is_collected = 1 AND u.remaining_usd = 0 THEN 0
-                        ELSE (CASE WHEN u.net_usd > 0 OR u.discount_usd > 0 THEN u.net_usd ELSE u.total_usd END)
-                    END as remaining_usd,
-                    CASE 
-                        WHEN (CASE WHEN u.net_usd > 0 OR u.discount_usd > 0 THEN u.net_usd ELSE u.total_usd END) > 0 THEN
-                            ROUND((CASE 
-                                WHEN COALESCE(exp.total_paid, 0) > 0 THEN 
-                                    MAX(0, (CASE WHEN u.net_usd > 0 OR u.discount_usd > 0 THEN u.net_usd ELSE u.total_usd END) - COALESCE(exp.total_paid, 0))
-                                WHEN u.is_collected = 1 AND u.remaining_usd > 0 THEN u.remaining_usd
-                                WHEN u.is_collected = 1 AND u.remaining_usd = 0 THEN 0
-                                ELSE (CASE WHEN u.net_usd > 0 OR u.discount_usd > 0 THEN u.net_usd ELSE u.total_usd END)
-                            END) / (CASE WHEN u.net_usd > 0 OR u.discount_usd > 0 THEN u.net_usd ELSE u.total_usd END) * 100, 2)
+                        WHEN ${netExpr} > 0 THEN
+                            ROUND((${remainingExpr}) / ${netExpr} * 100, 2)
                         ELSE 0
                     END as remaining_value,
                     'percent' as remaining_type,
                     CASE 
-                        WHEN COALESCE(exp.total_paid, 0) > 0 THEN 1 
+                        WHEN ${coveredExpr} > 0 THEN 1 
                         ELSE u.is_collected 
                     END as is_collected,
                     u.operation_expense_id, 
                     u.items_json, 
                     u.created_at
                 FROM under_collection_records u
-                LEFT JOIN (
-                    SELECT 
-                        CASE 
-                            WHEN e.under_collection_id IS NOT NULL AND EXISTS (SELECT 1 FROM under_collection_records u_chk WHERE u_chk.id = e.under_collection_id)
-                                THEN e.under_collection_id
-                            ELSE (
-                                SELECT u_fb.id
-                                FROM under_collection_records u_fb
-                                WHERE LOWER(TRIM(u_fb.invoice_number)) = LOWER(TRIM(e.invoice_number))
-                                ORDER BY u_fb.id DESC
-                                LIMIT 1
-                            )
-                        END as target_uc_id,
-                        SUM(e.amount) as total_paid
-                    FROM export_revenues e
-                    WHERE (e.under_collection_id IS NOT NULL) OR (e.invoice_number IS NOT NULL AND TRIM(e.invoice_number) != '')
-                    GROUP BY target_uc_id
-                ) exp ON u.id = exp.target_uc_id
+                ${expJoinSql}
                 ${whereSql}
                 ORDER BY u.record_date DESC, u.id DESC
                 LIMIT @limit OFFSET @offset
@@ -620,6 +572,7 @@ function register() {
                 success: true,
                 rows,
                 discountedRows,
+                bankRemainingRows,
                 remainingRows,
                 customItemNames,
                 existingInvoiceEntries,
@@ -631,6 +584,10 @@ function register() {
                 totalRemaining: roundMoney(totalRemaining),
                 totalDiscount: roundMoney(totalDiscount),
                 discountedCount: Number(discountedCount) || 0,
+                totalBankRemainingUsd: roundMoney(totalBankRemainingUsd),
+                totalBankRemainingUsdRaw: roundMoney(totalBankRemainingUsdRaw),
+                totalBankRemainingEgp: roundMoney(totalBankRemainingEgp),
+                bankRemainingCount: Number(bankRemainingCount) || 0,
                 remainingCount: remainingRows.length,
                 page,
                 pageSize,
@@ -772,6 +729,37 @@ function register() {
 
             const tx = db.transaction(() => {
                 ensureCustomItemsRegistered(payload.items_json);
+                const linkedSum = db.prepare(`
+                    SELECT
+                        COALESCE(SUM(e.amount), 0) as totalPaid,
+                        COALESCE(SUM(COALESCE(e.bank_remaining_usd, 0)), 0) as totalBankUsd,
+                        COUNT(e.id) as exportCount
+                    FROM export_revenues e
+                    WHERE (
+                        CASE
+                            WHEN e.under_collection_id IS NOT NULL AND EXISTS (SELECT 1 FROM under_collection_records u_chk WHERE u_chk.id = e.under_collection_id)
+                                THEN e.under_collection_id
+                            ELSE (
+                                SELECT u_fb.id
+                                FROM under_collection_records u_fb
+                                WHERE LOWER(TRIM(u_fb.invoice_number)) = LOWER(TRIM(e.invoice_number))
+                                ORDER BY u_fb.id DESC
+                                LIMIT 1
+                            )
+                        END
+                    ) = ?
+                `).get(id);
+                const hasLinkedExport = Number(linkedSum?.exportCount) > 0;
+                const totalCovered = roundMoney((Number(linkedSum?.totalPaid) || 0) + (Number(linkedSum?.totalBankUsd) || 0));
+                const syncedBankUsd = roundMoney(Number(linkedSum?.totalBankUsd) || 0);
+                const effectiveRemainingUsd = hasLinkedExport
+                    ? Math.max(0, roundMoney(payload.net_usd - totalCovered))
+                    : payload.remaining_usd;
+                const effectiveRemainingType = hasLinkedExport ? 'percent' : payload.remaining_type;
+                const effectiveRemainingValue = hasLinkedExport
+                    ? (payload.net_usd > 0 ? roundMoney((effectiveRemainingUsd / payload.net_usd) * 100) : 0)
+                    : payload.remaining_value;
+
                 db.prepare(`
                     UPDATE under_collection_records
                     SET record_date = @record_date,
@@ -784,13 +772,23 @@ function register() {
                         ton_price = @ton_price,
                         total_usd = @total_usd,
                         discount_usd = @discount_usd,
+                        bank_remaining_usd = @bank_remaining_usd,
                         net_usd = @net_usd,
                         remaining_type = @remaining_type,
                         remaining_value = @remaining_value,
                         remaining_usd = @remaining_usd,
+                        is_collected = CASE WHEN @total_covered > 0 THEN 1 ELSE is_collected END,
                         items_json = @items_json
                     WHERE id = @id
-                `).run({ ...payload, id });
+                `).run({
+                    ...payload,
+                    bank_remaining_usd: syncedBankUsd,
+                    remaining_type: effectiveRemainingType,
+                    remaining_value: effectiveRemainingValue,
+                    remaining_usd: effectiveRemainingUsd,
+                    total_covered: totalCovered,
+                    id
+                });
 
                 if (existing.operation_expense_id && existingOp) {
                     db.prepare(`
@@ -912,6 +910,14 @@ function register() {
 
     ipcMain.handle('save-under-collection-pdf', async (event, payload = {}) => {
         try {
+            if (typeof payload?.html === 'string' && payload.html.trim()) {
+                return await exportHtmlToPdf(event, payload, {
+                    dialogTitle: 'حفظ ملف تحت التحصيل PDF',
+                    fallbackName: 'Under_Collection',
+                    landscape: payload.landscape !== undefined ? Boolean(payload.landscape) : true
+                });
+            }
+
             const win = BrowserWindow.fromWebContents(event.sender);
             if (!win) {
                 return { success: false, error: 'No active window found' };
@@ -935,39 +941,13 @@ function register() {
                 return { success: false, canceled: true };
             }
 
-            let pdfBuffer;
-            if (payload && typeof payload.html === 'string' && payload.html.trim()) {
-                const printWin = new BrowserWindow({
-                    show: false,
-                    width: 1280,
-                    height: 900,
-                    webPreferences: {
-                        sandbox: true
-                    }
-                });
-                try {
-                    await printWin.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(payload.html)}`);
-                    pdfBuffer = await printWin.webContents.printToPDF({
-                        printBackground: true,
-                        pageSize: 'A4',
-                        landscape: true,
-                        marginsType: 0,
-                        preferCSSPageSize: true
-                    });
-                } finally {
-                    if (!printWin.isDestroyed()) {
-                        printWin.destroy();
-                    }
-                }
-            } else {
-                pdfBuffer = await event.sender.printToPDF({
-                    printBackground: true,
-                    pageSize: 'A4',
-                    landscape: true,
-                    marginsType: 0,
-                    preferCSSPageSize: true
-                });
-            }
+            const pdfBuffer = await event.sender.printToPDF({
+                printBackground: true,
+                pageSize: 'A4',
+                landscape: true,
+                marginsType: 0,
+                preferCSSPageSize: true
+            });
 
             fs.writeFileSync(filePath, pdfBuffer);
             return { success: true, filePath };

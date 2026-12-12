@@ -2347,7 +2347,143 @@ body.attendance-is-dragging .attendance-day-cell {
     color: #047857;
 }
 
+.adv-transferred-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 7px;
+    border-radius: 6px;
+    background: rgba(124, 58, 237, 0.12);
+    color: #6d28d9;
+    font-size: 0.72rem;
+    font-weight: 800;
+    margin-inline-end: 6px;
+}
+
+.adv-original-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 7px;
+    border-radius: 6px;
+    background: rgba(14, 165, 233, 0.12);
+    color: #0369a1;
+    font-size: 0.72rem;
+    font-weight: 800;
+    margin-inline-end: 6px;
+}
+
+[data-theme="dark"] .adv-transferred-badge {
+    background: rgba(167, 139, 250, 0.2);
+    color: #c4b5fd;
+}
+
+[data-theme="dark"] .adv-original-badge {
+    background: rgba(56, 189, 248, 0.18);
+    color: #7dd3fc;
+}
+
+.move-week-modal {
+    width: min(94vw, 680px);
+    max-width: 680px;
+}
+
+.move-week-row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    margin-bottom: 14px;
+}
+
+.move-week-box {
+    padding: 12px 14px;
+    border-radius: 12px;
+    border: 1px solid var(--card-border, #e2e8f0);
+    background: var(--input-bg, #f8fafc);
+}
+
+.move-week-box.is-source {
+    border-inline-start: 4px solid #f59e0b;
+}
+
+.move-week-box.is-target {
+    border-inline-start: 4px solid #10b981;
+}
+
+.move-week-box-label {
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: var(--text-muted, #64748b);
+    margin-bottom: 6px;
+}
+
+.move-week-box-value {
+    font-size: 0.94rem;
+    font-weight: 800;
+    color: var(--text-color, #0f172a);
+}
+
+.move-week-target-controls {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    margin-top: 6px;
+}
+
+.move-week-target-controls .workers-input {
+    flex: 1;
+}
+
+.move-week-stats-list {
+    margin: 8px 0 0;
+    padding: 0;
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    font-size: 0.84rem;
+    font-weight: 700;
+}
+
+.move-week-notice {
+    padding: 10px 14px;
+    border-radius: 10px;
+    font-size: 0.84rem;
+    font-weight: 700;
+    line-height: 1.6;
+    margin-top: 10px;
+    display: flex;
+    gap: 8px;
+    align-items: flex-start;
+}
+
+.move-week-notice.is-info {
+    background: rgba(14, 165, 233, 0.1);
+    color: #0369a1;
+    border: 1px solid rgba(14, 165, 233, 0.25);
+}
+
+.move-week-notice.is-warning {
+    background: rgba(245, 158, 11, 0.12);
+    color: #b45309;
+    border: 1px solid rgba(245, 158, 11, 0.28);
+}
+
+[data-theme="dark"] .move-week-notice.is-info {
+    background: rgba(56, 189, 248, 0.14);
+    color: #7dd3fc;
+}
+
+[data-theme="dark"] .move-week-notice.is-warning {
+    background: rgba(251, 191, 36, 0.14);
+    color: #fcd34d;
+}
+
 @media (max-width: 760px) {
+    .move-week-row {
+        grid-template-columns: 1fr;
+    }
+
     .advance-summary-cards {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }

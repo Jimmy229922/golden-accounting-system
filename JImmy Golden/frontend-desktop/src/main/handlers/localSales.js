@@ -2,6 +2,7 @@ const { app, BrowserWindow, dialog, ipcMain } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const { db } = require('../db');
+const { exportHtmlToPdf } = require('./utils');
 
 const DEFAULT_PAGE_SIZE = 50;
 
@@ -242,6 +243,14 @@ function register() {
 
     ipcMain.handle('save-local-sales-pdf', async (event, payload = {}) => {
         try {
+            if (typeof payload?.html === 'string' && payload.html.trim()) {
+                return await exportHtmlToPdf(event, payload, {
+                    dialogTitle: 'حفظ ملف المبيعات المحلية PDF',
+                    fallbackName: 'Local_Sales',
+                    landscape: payload.landscape !== undefined ? Boolean(payload.landscape) : true
+                });
+            }
+
             const win = BrowserWindow.fromWebContents(event.sender);
             if (!win) {
                 return { success: false, error: 'No active window found' };

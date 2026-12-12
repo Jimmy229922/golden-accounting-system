@@ -836,6 +836,7 @@
     "searchByName": "بحث بالاسم",
     "searchPlaceholder": "بحث باسم العميل/المورد...",
     "printReport": "طباعة التقرير",
+    "exportPdf": "تصدير PDF",
     "allTypes": "الكل",
     "customersType": "عملاء",
     "suppliersType": "موردين",

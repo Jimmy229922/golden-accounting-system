@@ -2,6 +2,7 @@ const { app, BrowserWindow, dialog, ipcMain } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const { db } = require('../db');
+const { exportHtmlToPdf } = require('./utils');
 const { hasFeature } = require('../licenseService');
 
 const DEFAULT_PAGE_SIZE = 50;
@@ -380,6 +381,14 @@ function register() {
 
     registerGatedHandle('save-external-work-sales-pdf', async (event, options = {}) => {
         try {
+            if (typeof options?.html === 'string' && options.html.trim()) {
+                return await exportHtmlToPdf(event, options, {
+                    dialogTitle: 'تصدير كشف مبيعات الشغل الخارجي إلى PDF',
+                    fallbackName: 'External_Work_Sales',
+                    landscape: options.landscape !== undefined ? Boolean(options.landscape) : true
+                });
+            }
+
             const focusedWindow = BrowserWindow.getFocusedWindow();
             if (!focusedWindow) {
                 return { success: false, error: 'النافذة غير نشطة للطباعة' };

@@ -31,6 +31,7 @@ const state = {
     advanceWorkerId: null,
     editingAdvanceId: null,
     isSavingWeek: false,
+    isMovingWeek: false,
     isSavingWorker: false,
     isSavingAdvance: false,
     hasUnsavedAttendance: false,
@@ -162,6 +163,12 @@ function renderPage() {
                     </button>
                     <button type="button" class="workers-btn workers-btn-light" id="printWeekBtn">
                         <i class="fas fa-print"></i> طباعة كشف الأسبوع
+                    </button>
+                    <button type="button" class="workers-btn workers-btn-light" id="exportWeekPdfBtn">
+                        <i class="fas fa-file-pdf"></i> تصدير PDF
+                    </button>
+                    <button type="button" class="workers-btn workers-btn-light" id="moveWeekDataBtn">
+                        <i class="fas fa-right-left"></i> نقل بيانات الأسبوع
                     </button>
                 </div>
             </section>
@@ -489,6 +496,41 @@ function renderPage() {
             </div>
         </div>
 
+        <div class="workers-modal-overlay hidden" id="moveWeekDataModal">
+            <div class="workers-modal move-week-modal">
+                <div class="workers-modal-header">
+                    <h3><i class="fas fa-right-left"></i> نقل بيانات الأسبوع إلى أسبوع آخر</h3>
+                    <button type="button" class="workers-modal-close" data-close-modal="moveWeekDataModal">&times;</button>
+                </div>
+                <div class="workers-modal-body">
+                    <div class="move-week-row">
+                        <div class="move-week-box is-source">
+                            <span class="move-week-box-label">الأسبوع المنقول منه (المفتوح حالياً)</span>
+                            <strong class="move-week-box-title" id="moveSourceWeekLabel">-</strong>
+                            <span class="move-week-box-sub" id="moveSourceWeekDates">-</span>
+                        </div>
+                        <div class="move-week-box is-target">
+                            <span class="move-week-box-label">الأسبوع الهدف (المنقول إليه)</span>
+                            <div class="move-week-target-controls">
+                                <input type="date" id="moveTargetWeekInput" class="workers-input" />
+                                <button type="button" class="workers-btn workers-btn-outline workers-btn-small" id="moveSelectPrevWeekBtn">
+                                    <i class="fas fa-arrow-right"></i> الأسبوع السابق مباشرة
+                                </button>
+                            </div>
+                            <span class="move-week-box-sub" id="moveTargetWeekLabel">-</span>
+                        </div>
+                    </div>
+                    <div id="moveWeekSummaryBody"></div>
+                </div>
+                <div class="workers-modal-footer">
+                    <button type="button" class="workers-btn workers-btn-outline" data-close-modal="moveWeekDataModal">إلغاء</button>
+                    <button type="button" class="workers-btn workers-btn-primary" id="confirmMoveWeekBtn" disabled>
+                        <i class="fas fa-right-left"></i> تأكيد نقل البيانات والانتقال للأسبوع الهدف
+                    </button>
+                </div>
+            </div>
+        </div>
+
         <div class="workers-modal-overlay absent-modal-overlay hidden" id="absentWorkersModal">
             <div class="workers-modal workers-absent-modal" role="dialog" aria-modal="true" aria-labelledby="absentWorkersModalTitle">
                 <div class="workers-modal-header">
@@ -666,16 +708,12 @@ function buildAttendanceCell(row, day) {
     `;
 }
 
-function renderRows() {
-    closeDurationDropdown();
-    const body = document.getElementById('workersTableBody');
-    if (!body) return;
-
+function getFilteredWorkersRows() {
     const searchVal = (state.filters?.search || '').toLowerCase().trim();
     const jobVal = state.filters?.job || '';
     const advanceVal = state.filters?.advance || '';
 
-    const filteredRows = state.rows.filter((row) => {
+    return (state.rows || []).filter((row) => {
         if (searchVal) {
             const nameMatch = (row.name || '').toLowerCase().includes(searchVal);
             const jobMatch = (row.job_title || '').toLowerCase().includes(searchVal);
@@ -696,6 +734,162 @@ function renderRows() {
 
         return true;
     });
+}
+
+function getWorkerDayUnits(row, dayKey, isNewLogic) {
+    const defaultDuration = isNewLogic ? 0 : 1;
+    const attendance = row.attendance?.[dayKey];
+    if (!attendance?.present) return 0;
+    const baseDuration = Number(attendance.base_duration ?? 1) || 0;
+    const duration = Number(attendance.duration ?? defaultDuration) || 0;
+    return isNewLogic ? (baseDuration + duration) : duration;
+}
+
+function buildWorkersWeekDocConfig() {
+    const exporter = window.tablePdfExport;
+    if (!exporter) {
+        showMessage('تعذر تحميل وحدة تصدير المستند', 'error');
+        return null;
+    }
+
+    const filteredRows = getFilteredWorkersRows();
+    if (!filteredRows.length) {
+        showMessage('لا توجد نتائج حالية لطباعتها أو تصديرها', 'info');
+        return null;
+    }
+
+    const isNewLogic = state.weekStart >= '2026-07-11';
+    let grossPay = 0;
+    let deductedAdvancesTotal = 0;
+    let remainingAdvancesTotal = 0;
+    let netPay = 0;
+    let totalUnits = 0;
+
+    filteredRows.forEach((row) => {
+        if (!row.auto_transfer_to_petty) {
+            grossPay += Number(row.gross_pay) || 0;
+        }
+        deductedAdvancesTotal += Number(row.deducted_advance_amount) || 0;
+        remainingAdvancesTotal += Number(row.remaining_advance_balance ?? row.advances_total) || 0;
+        netPay += Number(row.net_pay) || 0;
+        totalUnits += Number(row.attendance_units) || 0;
+    });
+
+    const weekLabel = getWeekLabel(state.weekStart) || state.weekStart || '-';
+    const metaItems = [
+        { label: 'أسبوع العمل', value: weekLabel },
+        { label: 'عدد العمال', value: filteredRows.length.toLocaleString('en-US') }
+    ];
+    if (state.filters?.job) {
+        metaItems.push({ label: 'الوظيفة', value: state.filters.job });
+    }
+    if (state.filters?.search) {
+        metaItems.push({ label: 'بحث', value: state.filters.search });
+    }
+
+    const columns = [
+        { header: '#', cellClass: 'idx-cell', render: (_row, idx) => String(idx + 1) },
+        {
+            header: 'العامل / الوظيفة',
+            cellClass: 'text-cell',
+            render: (row) => {
+                const subParts = [row.job_title || ''];
+                if (row.auto_transfer_to_petty) subParts.push('مُرحّل للنثريات');
+                if (!row.is_active) subParts.push('مؤرشف');
+                const subText = subParts.filter(Boolean).join(' • ');
+                return `<strong>${escapeHtml(row.name || '—')}</strong>${subText ? `<div class="sub-note">${escapeHtml(subText)}</div>` : ''}`;
+            }
+        },
+        { header: 'الأجر اليومي', cellClass: 'amount', render: (row) => `${formatMoney(row.daily_wage)} ج.م` },
+        ...ATTENDANCE_DAYS.map((day) => ({
+            header: day.label,
+            render: (row) => {
+                const units = getWorkerDayUnits(row, day.key, isNewLogic);
+                return units > 0
+                    ? `<span class="type-pill tone-sales">${formatUnits(units)}</span>`
+                    : '<span style="color:#94a3b8;">—</span>';
+            }
+        })),
+        { header: 'المدة', cellClass: 'amount', render: (row) => formatUnits(row.attendance_units) },
+        { header: 'إجمالي الأجر', cellClass: 'amount', render: (row) => `${formatMoney(row.gross_pay)} ج.م` },
+        {
+            header: 'السُلف',
+            cellClass: 'amount credit',
+            render: (row) => {
+                const deducted = Number(row.deducted_advance_amount) || 0;
+                const remaining = Number(row.remaining_advance_balance ?? row.advances_total) || 0;
+                const remNote = remaining > 0 ? `<div class="sub-note is-warning">متبقي: ${formatMoney(remaining)}</div>` : '';
+                return `${formatMoney(deducted)} ج.م${remNote}`;
+            }
+        },
+        {
+            header: 'صافي المستحق',
+            cellClass: 'amount',
+            render: (row) => `<span class="${Number(row.net_pay) >= 0 ? 'bal-positive' : 'bal-negative'}">${formatMoney(row.net_pay)} ج.م</span>`
+        }
+    ];
+
+    return {
+        title: `${t('workersManagement.title', 'إدارة العمال')} - ${t('workersManagement.weeklyReport', 'كشف الأسبوع')}`,
+        sectionTitle: `${t('workersManagement.weeklyAttendance', 'الحضور الأسبوعي')} (${filteredRows.length})`,
+        sectionIcon: 'fa-people-group',
+        defaultName: `كشف_العمال_${state.weekStart || 'أسبوع'}.pdf`,
+        landscape: true,
+        metaItems,
+        cards: [
+            { label: 'عدد العمال', value: filteredRows.length.toLocaleString('en-US'), icon: 'fa-users', tone: 'balance' },
+            { label: t('workersManagement.totalWages', 'إجمالي الأجور'), value: `${formatMoney(grossPay)} ج.م`, icon: 'fa-money-bill-wave', tone: 'sales' },
+            {
+                label: t('workersManagement.totalAdvances', 'إجمالي السُلف'),
+                value: `${formatMoney(deductedAdvancesTotal)} ج.م`,
+                note: `المتبقي المرحّل: ${formatMoney(remainingAdvancesTotal)} ج.م`,
+                icon: 'fa-hand-holding-dollar',
+                tone: 'purchase'
+            },
+            {
+                label: t('workersManagement.netPayable', 'صافي المستحق'),
+                value: `${formatMoney(netPay)} ج.م`,
+                icon: 'fa-sack-dollar',
+                tone: netPay >= 0 ? 'receipt' : 'payment'
+            }
+        ],
+        columns,
+        rows: filteredRows,
+        totalsRow: [
+            { text: `الإجماليات (${filteredRows.length.toLocaleString('en-US')} عامل)`, colspan: 10 },
+            { text: formatUnits(totalUnits) },
+            { text: `${formatMoney(grossPay)} ج.م`, cls: 'debit' },
+            { text: `${formatMoney(deductedAdvancesTotal)} ج.م`, cls: 'credit' },
+            { text: `${formatMoney(netPay)} ج.م`, cls: 'closing' }
+        ],
+        closingItems: [
+            { label: t('workersManagement.totalWages', 'إجمالي الأجور'), value: `${formatMoney(grossPay)} ج.م`, icon: 'fa-money-bill-wave', cls: 'bal-positive' },
+            { label: 'السُلف المخصومة', value: `${formatMoney(deductedAdvancesTotal)} ج.م`, icon: 'fa-hand-holding-dollar', cls: 'bal-negative' },
+            { label: t('workersManagement.netPayable', 'صافي المستحق'), value: `${formatMoney(netPay)} ج.م`, icon: 'fa-sack-dollar', cls: netPay >= 0 ? 'bal-positive' : 'bal-negative' }
+        ],
+        savePdf: (payload) => window.electronAPI.saveWorkersPdf(payload),
+        notify: showMessage
+    };
+}
+
+async function printWorkersWeek() {
+    const config = buildWorkersWeekDocConfig();
+    if (!config) return;
+    await window.tablePdfExport.printTableDocument(config);
+}
+
+async function exportWorkersWeekPdf() {
+    const config = buildWorkersWeekDocConfig();
+    if (!config) return;
+    await window.tablePdfExport.exportTablePdf(config);
+}
+
+function renderRows() {
+    closeDurationDropdown();
+    const body = document.getElementById('workersTableBody');
+    if (!body) return;
+
+    const filteredRows = getFilteredWorkersRows();
 
     if (!filteredRows.length) {
         body.innerHTML = '<tr><td colspan="15" class="workers-empty">لا توجد نتائج مطابقة للتصفية الحالية</td></tr>';
@@ -1041,6 +1235,10 @@ async function loadWeek({ preserveAttendance = false } = {}) {
         updateWeekLabels();
         updateNavigationButtonsState();
         updateJobFilterOptions();
+        if (!document.getElementById('moveWeekDataModal')?.classList.contains('hidden')) {
+            closeModal('moveWeekDataModal');
+            return;
+        }
         if (!document.getElementById('totalAdvancesModal')?.classList.contains('hidden')) {
             renderTotalAdvancesList();
         }
@@ -1529,17 +1727,24 @@ function renderWorkerAdvances() {
     if (!worker.advances?.length) {
         host.innerHTML = '<div class="workers-empty" style="padding: 16px !important;">لا توجد سُلف جديدة مسحوبة خلال هذا الأسبوع</div>';
     } else {
+        const hasTransferredAdvance = worker.advances.some((advance) => String(advance.notes || '').includes('منقول من أسبوع'));
         host.innerHTML = `
             <table class="workers-advances-table">
                 <thead>
                     <tr><th>التاريخ</th><th>المبلغ</th><th>ملاحظات</th><th>إجراءات</th></tr>
                 </thead>
                 <tbody>
-                    ${worker.advances.map((advance) => `
+                    ${worker.advances.map((advance) => {
+                        const notesText = String(advance.notes || '');
+                        const isTransferred = notesText.includes('منقول من أسبوع');
+                        const badgeHtml = isTransferred
+                            ? '<span class="adv-transferred-badge">منقول</span>'
+                            : (hasTransferredAdvance ? '<span class="adv-original-badge">أصلي بالأسبوع</span>' : '');
+                        return `
                         <tr>
                             <td>${formatArabicDate(advance.advance_date)}</td>
                             <td><strong>${formatMoney(advance.amount)} ج.م</strong></td>
-                            <td>${escapeHtml(advance.notes || '-')}</td>
+                            <td>${badgeHtml}${escapeHtml(notesText || '-')}</td>
                             <td>
                                 <div class="workers-inline-actions" style="justify-content: center;">
                                     <button type="button" class="workers-btn workers-btn-outline workers-btn-small" data-advance-action="edit" data-id="${advance.id}">تعديل</button>
@@ -1547,7 +1752,8 @@ function renderWorkerAdvances() {
                                 </div>
                             </td>
                         </tr>
-                    `).join('')}
+                    `;
+                    }).join('')}
                 </tbody>
             </table>
         `;
@@ -3080,10 +3286,177 @@ async function applySmartAttendance() {
     }
 }
 
+async function refreshMoveWeekPreview() {
+    const targetInput = document.getElementById('moveTargetWeekInput');
+    const targetLabelEl = document.getElementById('moveTargetWeekLabel');
+    const summaryHost = document.getElementById('moveWeekSummaryBody');
+    const confirmBtn = document.getElementById('confirmMoveWeekBtn');
+    if (!targetInput || !targetLabelEl || !summaryHost || !confirmBtn) return;
+
+    const rawTarget = String(targetInput.value || '').trim();
+    const targetWeek = rawTarget ? getSaturday(rawTarget) : '';
+    if (targetWeek && rawTarget !== targetWeek) {
+        targetInput.value = targetWeek;
+    }
+
+    targetLabelEl.textContent = targetWeek ? getWeekLabel(targetWeek) : '-';
+    confirmBtn.disabled = true;
+
+    if (!targetWeek) {
+        summaryHost.innerHTML = '<div class="move-week-notice is-warning">يرجى اختيار الأسبوع الهدف المراد نقل البيانات إليه.</div>';
+        return;
+    }
+
+    if (targetWeek === state.weekStart) {
+        summaryHost.innerHTML = '<div class="move-week-notice is-warning">لا يمكن نقل البيانات إلى نفس الأسبوع المفتوح حالياً.</div>';
+        return;
+    }
+
+    summaryHost.innerHTML = '<div class="move-week-notice is-info">جاري مراجعة بيانات الأسبوعين...</div>';
+
+    try {
+        const result = await window.electronAPI.getWorkersWeekTransferSummary({
+            source_week_start_date: state.weekStart,
+            target_week_start_date: targetWeek
+        });
+        if (!result?.success) {
+            summaryHost.innerHTML = `<div class="move-week-notice is-warning">${escapeHtml(result?.error || 'تعذر تحميل ملخص بيانات النقل')}</div>`;
+            return;
+        }
+
+        const source = result.source || {};
+        const target = result.target || {};
+        const sourceHasData = Boolean(
+            (source.attendance_rows || 0) > 0 ||
+            (source.advances_count || 0) > 0 ||
+            (source.deductions_count || 0) > 0
+        );
+
+        const notices = [];
+        if (!sourceHasData) {
+            notices.push('<div class="move-week-notice is-warning">الأسبوع المنقول منه فارغ بالفعل ولا يحتوي على حضور أو سلف أو خصومات لنقلها.</div>');
+        } else {
+            notices.push('<div class="move-week-notice is-info">سيتم نقل كافة الحضور والسهرات والخصومات والمصروفات النثرية المرتبطة والسلف من الأسبوع الحالي إلى الأسبوع الهدف، وسيصبح الأسبوع الحالي فارغاً تماماً بدون أي تحديد لأي عامل.</div>');
+            if ((target.advances_count || 0) > 0 && (source.advances_count || 0) > 0) {
+                notices.push(`<div class="move-week-notice is-warning">تنبيه السلف: الأسبوع الهدف يحتوي بالفعل على (${target.advances_count}) سلفة بإجمالي (${formatMoney(target.advances_total)} ج.م). ستظل سلف الأسبوع الهدف كما هي، وستُضاف سلف الأسبوع المنقول بجانبها مع علامة «منقول» لتتمكن من مراجعتها واتخاذ إجراء فيها.</div>`);
+            } else if ((target.advances_count || 0) > 0) {
+                notices.push(`<div class="move-week-notice is-warning">الأسبوع الهدف يحتوي على (${target.advances_count}) سلفة بإجمالي (${formatMoney(target.advances_total)} ج.م) وستظل كما هي بدون حذف.</div>`);
+            }
+            if ((target.attendance_rows || 0) > 0) {
+                notices.push(`<div class="move-week-notice is-warning">ملاحظة: سيتم استبدال سجلات حضور الأسبوع الهدف الحالية (${target.attendance_rows} سجل) بسجلات الحضور المنقولة من الأسبوع الحالي.</div>`);
+            }
+        }
+
+        summaryHost.innerHTML = `
+            <div class="move-week-row">
+                <div class="move-week-box is-source">
+                    <span class="move-week-box-label">محتويات الأسبوع المنقول منه</span>
+                    <ul class="move-week-stats-list">
+                        <li><span>سجلات الحضور</span><strong>${source.attendance_rows || 0} (${source.present_workers || 0} حاضر)</strong></li>
+                        <li><span>السلف المسجلة</span><strong>${source.advances_count || 0} (${formatMoney(source.advances_total)} ج.م)</strong></li>
+                        <li><span>خصومات السلف</span><strong>${source.deductions_count || 0} (${formatMoney(source.deductions_total)} ج.م)</strong></li>
+                        <li><span>مصروفات نثرية</span><strong>${source.petty_count || 0}</strong></li>
+                    </ul>
+                </div>
+                <div class="move-week-box is-target">
+                    <span class="move-week-box-label">الموجود حالياً في الأسبوع الهدف</span>
+                    <ul class="move-week-stats-list">
+                        <li><span>سجلات الحضور</span><strong>${target.attendance_rows || 0} (${target.present_workers || 0} حاضر)</strong></li>
+                        <li><span>السلف المحفوظة</span><strong>${target.advances_count || 0} (${formatMoney(target.advances_total)} ج.م)</strong></li>
+                        <li><span>خصومات السلف</span><strong>${target.deductions_count || 0} (${formatMoney(target.deductions_total)} ج.م)</strong></li>
+                        <li><span>مصروفات نثرية</span><strong>${target.petty_count || 0}</strong></li>
+                    </ul>
+                </div>
+            </div>
+            ${notices.join('')}
+        `;
+
+        confirmBtn.disabled = !sourceHasData;
+    } catch (error) {
+        summaryHost.innerHTML = `<div class="move-week-notice is-warning">${escapeHtml(error.message || 'تعذر تحميل ملخص النقل')}</div>`;
+    }
+}
+
+async function openMoveWeekDataModal() {
+    if (state.hasUnsavedAttendance) {
+        showMessage('يوجد تعديلات حضور غير محفوظة في هذا الأسبوع، يرجى حفظ الأسبوع أولاً قبل تنفيذ النقل.', 'warning');
+        return;
+    }
+
+    const sourceLabelEl = document.getElementById('moveSourceWeekLabel');
+    const sourceDatesEl = document.getElementById('moveSourceWeekDates');
+    const targetInput = document.getElementById('moveTargetWeekInput');
+    if (sourceLabelEl) sourceLabelEl.textContent = getWeekLabel(state.weekStart);
+    if (sourceDatesEl) {
+        sourceDatesEl.textContent = `تاريخ بداية الأسبوع: ${state.weekStart}`;
+    }
+    if (targetInput) {
+        targetInput.value = addDays(state.weekStart, -7);
+    }
+
+    openModal('moveWeekDataModal');
+    await refreshMoveWeekPreview();
+}
+
+async function executeMoveWeekData() {
+    if (state.isMovingWeek) return;
+    const targetInput = document.getElementById('moveTargetWeekInput');
+    const confirmBtn = document.getElementById('confirmMoveWeekBtn');
+    const targetWeek = targetInput?.value ? getSaturday(targetInput.value) : '';
+    if (!targetWeek || targetWeek === state.weekStart) return;
+
+    state.isMovingWeek = true;
+    const prevHtml = confirmBtn ? confirmBtn.innerHTML : '';
+    if (confirmBtn) {
+        confirmBtn.disabled = true;
+        confirmBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> جاري النقل...';
+    }
+
+    try {
+        const result = await window.electronAPI.moveWorkersWeekData({
+            source_week_start_date: state.weekStart,
+            target_week_start_date: targetWeek
+        });
+        if (!result?.success) {
+            showMessage(result?.error || 'تعذر نقل بيانات الأسبوع', 'error');
+            if (confirmBtn) confirmBtn.disabled = false;
+            return;
+        }
+
+        state.hasUnsavedAttendance = false;
+        state.weekStart = result.target_week_start_date || targetWeek;
+        const weekInput = document.getElementById('weekStartInput');
+        if (weekInput) weekInput.value = state.weekStart;
+        updateWeekLabels();
+        closeModal('moveWeekDataModal');
+        await Promise.all([loadWeek(), loadWeeksHistory()]);
+        showMessage('تم نقل جميع بيانات الأسبوع وتفريغ الأسبوع المنقول منه بنجاح، وتم فتح الأسبوع الهدف للمراجعة.', 'success');
+    } catch (error) {
+        showMessage(error.message || 'حدث خطأ أثناء نقل بيانات الأسبوع', 'error');
+        if (confirmBtn) confirmBtn.disabled = false;
+    } finally {
+        state.isMovingWeek = false;
+        if (confirmBtn && prevHtml) {
+            confirmBtn.innerHTML = prevHtml;
+        }
+    }
+}
+
 function bindEvents() {
     document.addEventListener('click', handleUnsavedAttendanceNavigation, true);
     document.getElementById('addWorkerBtn').addEventListener('click', () => openWorkerModal());
-    document.getElementById('printWeekBtn').addEventListener('click', () => window.print());
+    document.getElementById('printWeekBtn').addEventListener('click', printWorkersWeek);
+    document.getElementById('exportWeekPdfBtn')?.addEventListener('click', exportWorkersWeekPdf);
+    document.getElementById('moveWeekDataBtn')?.addEventListener('click', openMoveWeekDataModal);
+    document.getElementById('moveTargetWeekInput')?.addEventListener('change', refreshMoveWeekPreview);
+    document.getElementById('moveSelectPrevWeekBtn')?.addEventListener('click', async () => {
+        const targetInput = document.getElementById('moveTargetWeekInput');
+        if (targetInput) {
+            targetInput.value = addDays(state.weekStart, -7);
+            await refreshMoveWeekPreview();
+        }
+    });
+    document.getElementById('confirmMoveWeekBtn')?.addEventListener('click', executeMoveWeekData);
     document.getElementById('saveWeekBtn').addEventListener('click', saveWeekAttendance);
     const saveWeekBtnTop = document.getElementById('saveWeekBtnTop');
     if (saveWeekBtnTop) {
@@ -3479,6 +3852,10 @@ function bindEvents() {
         if (event.key !== 'Escape') return;
         if (!document.getElementById('weekHistoryDropdownMenu')?.classList.contains('hidden')) {
             closeWeekHistoryDropdown();
+            return;
+        }
+        if (!document.getElementById('moveWeekDataModal')?.classList.contains('hidden')) {
+            closeModal('moveWeekDataModal');
             return;
         }
         if (!document.getElementById('totalAdvancesModal')?.classList.contains('hidden')) {

@@ -471,11 +471,12 @@ ipcMain.handle('print-invoice-document', async (_event, options = {}) => {
         return { success: false, error: 'لا يوجد محتوى للطباعة' };
     }
 
+    const isLandscape = Boolean(options.landscape);
     const tempHtmlPath = path.join(app.getPath('temp'), `invoice_${Date.now()}_${Math.random().toString(36).slice(2, 8)}.html`);
     const printWin = new BrowserWindow({
         show: false,
-        width: 794,
-        height: 1123,
+        width: isLandscape ? 1123 : 794,
+        height: isLandscape ? 794 : 1123,
         webPreferences: { sandbox: true, javascript: false }
     });
 
@@ -488,6 +489,7 @@ ipcMain.handle('print-invoice-document', async (_event, options = {}) => {
                 printBackground: true,
                 deviceName: typeof options.deviceName === 'string' ? options.deviceName : '',
                 pageSize: 'A4',
+                landscape: isLandscape,
                 margins: { marginType: 'custom', top: 28, bottom: 28, left: 24, right: 24 }
             }, (success, failureReason) => {
                 const reason = String(failureReason || '');

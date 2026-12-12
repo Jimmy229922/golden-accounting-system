@@ -109,6 +109,7 @@
         .ipd-overlay { position: fixed; inset: 0; z-index: 10000; display: none; align-items: center; justify-content: center; padding: 18px; background: rgba(15, 23, 42, 0.72); }
         .ipd-overlay.is-open { display: flex; }
         .ipd-panel { width: min(1000px, 100%); height: min(94vh, 980px); display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--card-border); border-radius: var(--radius-lg, 14px); background: var(--card-bg); box-shadow: var(--elevation-lg, 0 20px 60px rgba(0, 0, 0, 0.3)); }
+        .ipd-panel.is-landscape { width: min(1220px, 100%); }
         .ipd-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 16px; border-bottom: 1px solid var(--card-border); }
         .ipd-title { margin: 0; font-size: 1.05rem; font-weight: 800; color: var(--text-color); }
         .ipd-status { min-height: 20px; margin: 4px 0 0; color: var(--text-secondary, var(--text-muted)); font-size: 0.9rem; }
@@ -117,6 +118,7 @@
         .ipd-picker label { color: var(--text-secondary, var(--text-muted)); font-weight: 700; }
         .ipd-body { flex: 1; overflow: auto; padding: 24px; background: rgba(148, 163, 184, 0.16); }
         .ipd-sheet { width: 210mm; max-width: 100%; margin: 0 auto; padding: 10mm; background: #ffffff; box-shadow: 0 18px 55px rgba(15, 23, 42, 0.28); }
+        .ipd-sheet.is-landscape { width: 297mm; }
         .ipd-frame { display: block; width: 100%; min-height: 250mm; border: 0; background: #ffffff; }
         @media (max-width: 768px) {
             .ipd-overlay { padding: 0; }
@@ -331,6 +333,7 @@
 
     function createPreviewController({ storageKey, onPrinted }) {
         let currentHtml = '';
+        let currentOptions = {};
         let modal = null;
 
         const notify = (message, type) => {
@@ -444,17 +447,18 @@
                 const result = await window.electronAPI.printInvoiceDocument({
                     html: currentHtml,
                     silent: Boolean(printerName),
-                    deviceName: printerName
+                    deviceName: printerName,
+                    landscape: Boolean(currentOptions.landscape)
                 });
                 if (result && result.success) {
                     if (printerName) savePrinter(printerName);
                     close();
-                    notify('تم إرسال الفاتورة للطابعة', 'success');
+                    notify(currentOptions.successMessage || 'تم إرسال الفاتورة للطابعة', 'success');
                     if (typeof onPrinted === 'function') onPrinted();
                     return;
                 }
                 if (result && !result.canceled) {
-                    notify(result.error || 'تعذر طباعة الفاتورة', 'error');
+                    notify(result.error || currentOptions.errorMessage || 'تعذر طباعة الفاتورة', 'error');
                 }
             } finally {
                 printBtn.disabled = false;
@@ -479,10 +483,17 @@
         };
 
         const controller = {
-            async open(html) {
+            async open(html, options = {}) {
                 currentHtml = String(html || '');
+                currentOptions = options || {};
                 modal = ensurePreviewModal();
                 modal.__ipdController = controller;
+                const titleEl = modal.querySelector('.ipd-title');
+                const panelEl = modal.querySelector('.ipd-panel');
+                const sheetEl = modal.querySelector('.ipd-sheet');
+                if (titleEl) titleEl.textContent = currentOptions.title || 'معاينة الفاتورة';
+                if (panelEl) panelEl.classList.toggle('is-landscape', Boolean(currentOptions.landscape));
+                if (sheetEl) sheetEl.classList.toggle('is-landscape', Boolean(currentOptions.landscape));
                 bindModal();
                 renderFrame();
                 setOpen(true);

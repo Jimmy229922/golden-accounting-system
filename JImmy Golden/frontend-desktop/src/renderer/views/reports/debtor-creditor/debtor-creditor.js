@@ -128,9 +128,9 @@ function renderPage() {
                     <label><i class="fas fa-search"></i> ${t('debtorCreditor.searchByName', 'بحث بالاسم')}</label>
                     <input type="text" id="searchInput" class="form-control" placeholder="${t('debtorCreditor.searchPlaceholder', 'بحث باسم العميل/المورد...')}">
                 </div>
-                <div class="form-group" style="flex: 0;">
-                    <label>&nbsp;</label>
-                    <button id="printBtn" class="btn-print"><i class="fas fa-print"></i> ${t('debtorCreditor.printReport', 'طباعة التقرير')}</button>
+                <div class="dc-filter-actions">
+                    <button id="exportPdfBtn" type="button" class="btn-pdf-export"><i class="fas fa-file-pdf"></i> ${t('debtorCreditor.exportPdf', 'تصدير PDF')}</button>
+                    <button id="printBtn" type="button" class="btn-print"><i class="fas fa-print"></i> ${t('debtorCreditor.printReport', 'طباعة التقرير')}</button>
                 </div>
             </div>
 
@@ -175,7 +175,119 @@ function setupEventListeners() {
     document.getElementById('searchInput').addEventListener('input', filterAndRender);
     document.getElementById('startDate').addEventListener('change', loadReport);
     document.getElementById('endDate').addEventListener('change', loadReport);
-    document.getElementById('printBtn').addEventListener('click', () => window.print());
+    document.getElementById('exportPdfBtn')?.addEventListener('click', exportPdf);
+    document.getElementById('printBtn').addEventListener('click', printReport);
+}
+
+function buildDebtorCreditorDocConfig() {
+    const exporter = window.tablePdfExport;
+    if (!exporter) {
+        showDebtorCreditorToast('تعذر تحميل وحدة تصدير المستند', 'error');
+        return null;
+    }
+
+    const startDate = document.getElementById('startDate')?.value || '';
+    const endDate = document.getElementById('endDate')?.value || '';
+    const typeSelect = document.getElementById('typeFilter');
+    const statusSelect = document.getElementById('balanceStatusFilter');
+    const searchText = (document.getElementById('searchInput')?.value || '').trim();
+
+    let totalDebtor = 0;
+    let totalCreditor = 0;
+    let totalOpening = 0;
+    let totalDebit = 0;
+    let totalCredit = 0;
+
+    filteredCustomers.forEach((customer) => {
+        const balance = Number(customer.closingBalance) || 0;
+        if (balance > 0) totalDebtor += balance;
+        else if (balance < 0) totalCreditor += Math.abs(balance);
+        totalOpening += Number(customer.openingBalance) || 0;
+        totalDebit += Number(customer.debitAmount) || 0;
+        totalCredit += Number(customer.creditAmount) || 0;
+    });
+
+    const net = totalDebtor - totalCreditor;
+    const netText = `${exporter.formatMoney(Math.abs(net))} ${net >= 0 ? t('debtorCreditor.forUs', 'لينا (مدين)') : t('debtorCreditor.againstUs', 'علينا (دائن)')}`;
+
+    const metaItems = [
+        { label: 'الفترة', value: exporter.buildPeriodText(startDate, endDate) },
+        { label: t('debtorCreditor.accountType', 'نوع الحساب'), value: typeSelect?.options[typeSelect.selectedIndex]?.textContent || t('debtorCreditor.allTypes', 'الكل') },
+        { label: t('debtorCreditor.balanceStatus', 'حالة الرصيد'), value: statusSelect?.options[statusSelect.selectedIndex]?.textContent || t('debtorCreditor.allStatuses', 'الكل') }
+    ];
+    if (searchText) {
+        metaItems.push({ label: t('debtorCreditor.searchByName', 'بحث بالاسم'), value: searchText });
+    }
+
+    const todayStr = new Date().toISOString().split('T')[0];
+
+    return {
+        title: t('debtorCreditor.title', 'كشف المدين والدائن'),
+        sectionTitle: `${t('debtorCreditor.totalAccounts', 'إجمالي الحسابات')} (${filteredCustomers.length})`,
+        defaultName: `كشف_المدين_والدائن_${todayStr}.pdf`,
+        landscape: true,
+        metaItems,
+        cards: [
+            { label: t('debtorCreditor.totalDebtor', 'إجمالي الديون لينا (مدين)'), value: exporter.formatCurrency(totalDebtor), icon: 'fa-arrow-down', tone: 'sales' },
+            { label: t('debtorCreditor.totalCreditor', 'إجمالي المستحقات علينا (دائن)'), value: exporter.formatCurrency(totalCreditor), icon: 'fa-arrow-up', tone: 'payment' },
+            { label: t('debtorCreditor.netBalance', 'صافي الرصيد'), value: netText, icon: 'fa-balance-scale', tone: 'balance' },
+            { label: t('debtorCreditor.totalAccounts', 'إجمالي الحسابات'), value: filteredCustomers.length.toLocaleString('en-US'), icon: 'fa-users', tone: 'receipt' }
+        ],
+        columns: [
+            { header: '#', cellClass: 'idx-cell', render: (_row, idx) => String(idx + 1) },
+            { header: t('debtorCreditor.tableHeaders.name', 'الاسم'), cellClass: 'text-cell', render: (c) => escapeHtml(c.name || '—') },
+            {
+                header: t('debtorCreditor.tableHeaders.type', 'النوع'),
+                render: (c) => {
+                    if (c.type === 'supplier') return `<span class="type-pill tone-purchase">${escapeHtml(t('debtorCreditor.supplierType', 'مورد'))}</span>`;
+                    if (c.type === 'both') return `<span class="type-pill tone-receipt">${escapeHtml(t('debtorCreditor.bothTypeLabel', 'عميل ومورد'))}</span>`;
+                    return `<span class="type-pill tone-sales">${escapeHtml(t('debtorCreditor.customerType', 'عميل'))}</span>`;
+                }
+            },
+            { header: t('debtorCreditor.tableHeaders.openingBalance', 'رصيد افتتاحي'), cellClass: 'amount', render: (c) => exporter.formatMoney(c.openingBalance || 0) },
+            { header: t('debtorCreditor.tableHeaders.debit', 'لينا (مدين)'), cellClass: 'amount debit', render: (c) => exporter.formatMoney(c.debitAmount || 0) },
+            { header: t('debtorCreditor.tableHeaders.credit', 'علينا (دائن)'), cellClass: 'amount credit', render: (c) => exporter.formatMoney(c.creditAmount || 0) },
+            { header: t('debtorCreditor.tableHeaders.closingBalance', 'رصيد ختامي'), cellClass: 'amount', render: (c) => exporter.formatMoney(Math.abs(c.closingBalance || 0)) },
+            {
+                header: t('debtorCreditor.tableHeaders.status', 'الحالة'),
+                render: (c) => {
+                    const bal = Number(c.closingBalance) || 0;
+                    if (bal > 0) return `<span class="type-pill tone-sales">${escapeHtml(t('debtorCreditor.debtorLabel', 'لينا (مدين)'))}</span>`;
+                    if (bal < 0) return `<span class="type-pill tone-payment">${escapeHtml(t('debtorCreditor.creditorLabel', 'علينا (دائن)'))}</span>`;
+                    return `<span class="type-pill tone-receipt">${escapeHtml(t('debtorCreditor.balancedLabel', 'متزن'))}</span>`;
+                }
+            }
+        ],
+        rows: filteredCustomers,
+        emptyText: t('debtorCreditor.noData', 'لا توجد بيانات'),
+        totalsRow: [
+            { text: `الإجماليات (${filteredCustomers.length.toLocaleString('en-US')} حساب)`, colspan: 3 },
+            { text: exporter.formatMoney(totalOpening) },
+            { text: exporter.formatMoney(totalDebit), cls: 'debit' },
+            { text: exporter.formatMoney(totalCredit), cls: 'credit' },
+            { text: exporter.formatMoney(Math.abs(net)), cls: 'closing' },
+            { text: net >= 0 ? t('debtorCreditor.forUs', 'لينا (مدين)') : t('debtorCreditor.againstUs', 'علينا (دائن)') }
+        ],
+        closingItems: [
+            { label: t('debtorCreditor.totalDebtor', 'إجمالي الديون لينا (مدين)'), value: exporter.formatCurrency(totalDebtor), icon: 'fa-arrow-down', cls: 'bal-positive' },
+            { label: t('debtorCreditor.totalCreditor', 'إجمالي المستحقات علينا (دائن)'), value: exporter.formatCurrency(totalCreditor), icon: 'fa-arrow-up', cls: 'bal-negative' },
+            { label: t('debtorCreditor.netBalance', 'صافي الرصيد'), value: netText, icon: 'fa-balance-scale', cls: net >= 0 ? 'bal-positive' : 'bal-negative' }
+        ],
+        savePdf: (payload) => window.electronAPI.saveDebtorCreditorPdf(payload),
+        notify: showDebtorCreditorToast
+    };
+}
+
+async function exportPdf() {
+    const config = buildDebtorCreditorDocConfig();
+    if (!config) return;
+    await window.tablePdfExport.exportTablePdf(config);
+}
+
+async function printReport() {
+    const config = buildDebtorCreditorDocConfig();
+    if (!config) return;
+    await window.tablePdfExport.printTableDocument(config);
 }
 
 function filterAndRender() {

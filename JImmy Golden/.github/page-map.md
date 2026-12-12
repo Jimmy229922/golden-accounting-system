@@ -197,6 +197,7 @@
 - `frontend-desktop/src/renderer/assets/js/globalSearch.bootstrap.js`
 - `frontend-desktop/src/renderer/assets/js/globalSearch.details.js`
 - `frontend-desktop/src/renderer/assets/js/shared/navManager.js`
+- `frontend-desktop/src/renderer/assets/js/shared/tablePdfExport.js`
 - `frontend-desktop/src/renderer/assets/js/permissionManager.js`
 
 ### UI Consistency Layer (2026-04-12)

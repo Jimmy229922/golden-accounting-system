@@ -1,5 +1,8 @@
+let currentVoucherRecord = null;
+
 function openVoucherModalShell() {
     if (!voucherModalEl) return;
+    currentVoucherRecord = null;
     voucherModalEl.classList.add('is-open');
     voucherModalEl.setAttribute('aria-hidden', 'false');
     document.body.classList.add('modal-open');
@@ -136,6 +139,7 @@ async function openVoucherModal(reportId, reportType) {
         if (voucherModalSubtitleEl) {
             voucherModalSubtitleEl.textContent = `${t('reports.tableHeaders.invoiceNumber', 'رقم الفاتورة')}: ${transaction.voucher_number || '-'}`;
         }
+        currentVoucherRecord = { reportType, transaction, entity };
         renderVoucherModalContent(reportType, transaction, entity);
         window.treasuryAttachmentsViewer?.hydrateSlots?.(voucherModalBodyEl);
     } catch (error) {
@@ -144,119 +148,109 @@ async function openVoucherModal(reportId, reportType) {
     }
 }
 
-function printVoucherFromModal() {
-    if (!voucherModalBodyEl) return;
+function showVoucherNotify(message, type = 'info') {
+    if (window.toast && typeof window.toast[type] === 'function') {
+        window.toast[type](message);
+    } else if (typeof window.showToast === 'function') {
+        window.showToast(message, type);
+    }
+    if (typeof setStatus === 'function') {
+        setStatus(message, type);
+    }
+}
 
-    const printableContent = voucherModalBodyEl.innerHTML;
-    const title = voucherModalTitleEl?.textContent || t('reports.voucherPreviewTitle', 'عرض السند');
-    const subtitle = voucherModalSubtitleEl?.textContent || '';
-    const printWindow = window.open('', '_blank', 'width=980,height=760');
-
-    if (!printWindow) {
-        setStatus(t('reports.printPopupBlocked', 'تعذر فتح نافذة الطباعة. تأكد من السماح بالنوافذ المنبثقة.'), 'warning');
-        return;
+function buildVoucherDocConfig() {
+    const exporter = window.tablePdfExport;
+    if (!exporter || !currentVoucherRecord) {
+        showVoucherNotify(t('reports.modal.loadError', 'تعذر تحميل بيانات السند.'), 'error');
+        return null;
     }
 
-    printWindow.document.write(`
-        <!DOCTYPE html>
-        <html lang="ar" dir="rtl">
-        <head>
-            <meta charset="UTF-8">
-            <title>${escapeHtml(title)}</title>
-            <style>
-                body {
-                    margin: 24px;
-                    font-family: "Segoe UI", Tahoma, Arial, sans-serif;
-                    color: #0f172a;
-                    background: #f8fafc;
-                }
-                .print-shell {
-                    max-width: 900px;
-                    margin: 0 auto;
-                    border: 1px solid #dbe3ed;
-                    border-radius: 14px;
-                    background: #fff;
-                    box-shadow: 0 10px 25px rgba(15, 23, 42, 0.08);
-                    overflow: hidden;
-                }
-                .print-head {
-                    padding: 14px 16px;
-                    border-bottom: 1px solid #dbe3ed;
-                    background: linear-gradient(135deg, rgba(37, 99, 235, 0.08), rgba(14, 165, 233, 0.06));
-                }
-                .print-head h1 {
-                    margin: 0;
-                    font-size: 1.06rem;
-                }
-                .print-head p {
-                    margin: 6px 0 0;
-                    font-size: 0.88rem;
-                    color: #64748b;
-                }
-                .print-body {
-                    padding: 16px;
-                }
-                .voucher-modal-summary,
-                .voucher-modal-grid,
-                .voucher-entity-card,
-                .voucher-notes-card {
-                    border-color: #dbe3ed !important;
-                    background: #f8fafc !important;
-                }
-                .voucher-modal-grid {
-                    display: grid;
-                    grid-template-columns: repeat(3, minmax(140px, 1fr));
-                    gap: 10px;
-                }
-                .voucher-metric,
-                .voucher-entity-card,
-                .voucher-notes-card {
-                    border: 1px solid #dbe3ed;
-                    border-radius: 11px;
-                    padding: 10px;
-                }
-                .voucher-metric span,
-                .voucher-entity-row span {
-                    color: #64748b;
-                    font-size: 0.82rem;
-                }
-                .voucher-metric strong,
-                .voucher-entity-row strong {
-                    color: #0f172a;
-                }
-                .voucher-entity-row {
-                    display: flex;
-                    justify-content: space-between;
-                    border-bottom: 1px dashed #dbe3ed;
-                    padding: 6px 0;
-                }
-                .voucher-entity-row:last-child {
-                    border-bottom: none;
-                }
-                @media print {
-                    body {
-                        margin: 0;
-                        background: #fff;
-                    }
-                    .print-shell {
-                        border: 0;
-                        box-shadow: none;
-                    }
-                }
-            </style>
-        </head>
-        <body>
-            <div class="print-shell">
-                <div class="print-head">
-                    <h1>${escapeHtml(title)}</h1>
-                    <p>${escapeHtml(subtitle)}</p>
-                </div>
-                <div class="print-body">${printableContent}</div>
-            </div>
-        </body>
-        </html>
-    `);
-    printWindow.document.close();
-    printWindow.focus();
-    printWindow.print();
+    const { reportType, transaction, entity } = currentVoucherRecord;
+    const isReceipt = reportType === 'receipt';
+    const typeLabel = isReceipt
+        ? t('reports.receiptType', 'سندات تحصيل')
+        : t('reports.paymentType', 'سندات سداد');
+    const entityLabel = isReceipt
+        ? t('reports.modal.customer', 'العميل')
+        : t('reports.modal.supplier', 'المورد');
+    const entityName = entity?.name || transaction.customer_name || '-';
+    const entityPhone = entity?.phone || '-';
+    const entityAddress = entity?.address || '-';
+    const notesText = transaction.description || t('reports.modal.noNotes', 'لا توجد ملاحظات');
+    const voucherNumber = String(transaction.voucher_number || transaction.id || '-');
+    const dateText = formatDateTimeForUi(transaction.transaction_date);
+    const title = isReceipt
+        ? t('reports.receiptVoucherTitle', 'سند تحصيل')
+        : t('reports.paymentVoucherTitle', 'سند سداد');
+
+    return {
+        title,
+        defaultName: `سند_${isReceipt ? 'تحصيل' : 'سداد'}_${voucherNumber}.pdf`,
+        landscape: false,
+        metaItems: [
+            { label: t('reports.tableHeaders.invoiceNumber', 'رقم الفاتورة'), value: voucherNumber },
+            { label: t('reports.tableHeaders.date', 'التاريخ'), value: dateText },
+            { label: t('reports.modal.transactionId', 'رقم العملية'), value: `#${transaction.id}` }
+        ],
+        cards: [
+            {
+                label: t('reports.tableHeaders.amount', 'المبلغ'),
+                value: formatCurrency(transaction.amount),
+                icon: isReceipt ? 'fa-hand-holding-usd' : 'fa-money-bill-wave',
+                tone: isReceipt ? 'receipt' : 'payment'
+            },
+            {
+                label: t('reports.invoiceType', 'نوع السند'),
+                value: typeLabel,
+                icon: isReceipt ? 'fa-arrow-down' : 'fa-arrow-up',
+                tone: isReceipt ? 'sales' : 'purchase'
+            },
+            {
+                label: entityLabel,
+                value: entityName,
+                icon: 'fa-user',
+                tone: 'balance'
+            }
+        ],
+        sections: [
+            {
+                sectionTitle: entityLabel,
+                sectionIcon: 'fa-user',
+                sectionTone: isReceipt ? 'sales' : 'payment',
+                items: [
+                    { label: entityLabel, value: entityName, highlight: true },
+                    { label: t('reports.modal.phone', 'الهاتف'), value: entityPhone },
+                    { label: t('reports.modal.address', 'العنوان'), value: entityAddress, span: 2 }
+                ]
+            },
+            {
+                sectionTitle: t('reports.modal.notes', 'البيان'),
+                sectionIcon: 'fa-sticky-note',
+                note: notesText
+            }
+        ],
+        closingItems: [
+            {
+                label: t('reports.tableHeaders.amount', 'المبلغ'),
+                value: formatCurrency(transaction.amount),
+                icon: 'fa-money-bill-wave',
+                cls: isReceipt ? 'bal-positive' : 'bal-negative'
+            }
+        ],
+        savePdf: (payload) => window.electronAPI.saveGeneralReportsPdf(payload),
+        notify: showVoucherNotify
+    };
+}
+
+async function printVoucherFromModal() {
+    const config = buildVoucherDocConfig();
+    if (!config) return;
+    await window.tablePdfExport.printTableDocument(config);
+}
+
+async function exportVoucherPdfFromModal() {
+    const config = buildVoucherDocConfig();
+    if (!config) return;
+    await window.tablePdfExport.exportTablePdf(config);
 }

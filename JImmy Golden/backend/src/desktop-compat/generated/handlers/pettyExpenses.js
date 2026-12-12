@@ -2,92 +2,7 @@ const { app, BrowserWindow, dialog, ipcMain } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const { db } = require('../db');
-const { sanitizeSuggestedFileName } = require('./utils');
-
-let pdfLibModule = null;
-function getPdfLib() {
-    if (!pdfLibModule) {
-        pdfLibModule = require('pdf-lib');
-    }
-    return pdfLibModule;
-}
-
-async function exportPettyHtmlToPdf(event, payload, { dialogTitle, fallbackName, landscape }) {
-    const win = BrowserWindow.fromWebContents(event.sender);
-    if (!win) {
-        return { success: false, error: 'No active window found' };
-    }
-
-    const html = typeof payload?.html === 'string' ? payload.html : '';
-    if (!html.trim()) {
-        return { success: false, error: 'لا يوجد محتوى للتصدير' };
-    }
-
-    const date = new Date().toISOString().split('T')[0];
-    const defaultName = sanitizeSuggestedFileName(payload?.defaultName || `${fallbackName}_${date}.pdf`);
-    const { canceled, filePath } = await dialog.showSaveDialog(win, {
-        title: dialogTitle,
-        defaultPath: path.join(app.getPath('downloads'), defaultName),
-        filters: [{ name: 'PDF', extensions: ['pdf'] }]
-    });
-
-    if (canceled || !filePath) {
-        return { success: false, canceled: true };
-    }
-
-    const tempHtmlPath = path.join(app.getPath('temp'), `petty_${Date.now()}_${Math.random().toString(36).slice(2, 8)}.html`);
-    const printWin = new BrowserWindow({
-        show: false,
-        width: landscape ? 1123 : 794,
-        height: landscape ? 794 : 1123,
-        webPreferences: { sandbox: true, javascript: false }
-    });
-
-    try {
-        fs.writeFileSync(tempHtmlPath, html, 'utf8');
-        await printWin.loadFile(tempHtmlPath);
-
-        const pdfBuffer = await printWin.webContents.printToPDF({
-            printBackground: true,
-            pageSize: 'A4',
-            landscape: Boolean(landscape),
-            preferCSSPageSize: false,
-            margins: { top: 0.3, bottom: 0.4, left: 0.3, right: 0.3 }
-        });
-
-        const { PDFDocument, StandardFonts, rgb } = getPdfLib();
-        const pdfDoc = await PDFDocument.load(pdfBuffer);
-        pdfDoc.setTitle(path.basename(filePath, path.extname(filePath)));
-        pdfDoc.setCreator('Accounting System');
-        pdfDoc.setProducer('Accounting System');
-
-        const pages = pdfDoc.getPages();
-        const totalPages = pages.length;
-        if (totalPages > 0) {
-            const font = await pdfDoc.embedFont(StandardFonts.Helvetica);
-            pages.forEach((page, i) => {
-                const { width } = page.getSize();
-                const text = `${i + 1} / ${totalPages}`;
-                const textWidth = font.widthOfTextAtSize(text, 9);
-                page.drawText(text, {
-                    x: (width - textWidth) / 2,
-                    y: 10,
-                    size: 9,
-                    font,
-                    color: rgb(0.45, 0.45, 0.45)
-                });
-            });
-        }
-
-        fs.writeFileSync(filePath, await pdfDoc.save());
-        return { success: true, filePath };
-    } finally {
-        if (!printWin.isDestroyed()) {
-            printWin.destroy();
-        }
-        try { fs.unlinkSync(tempHtmlPath); } catch (_) {}
-    }
-}
+const { exportHtmlToPdf } = require('./utils');
 
 const DEFAULT_PAGE_SIZE = 50;
 
@@ -393,7 +308,7 @@ function register() {
         ipcMain.handle(`save-${prefix}-expenses-pdf`, async (event, payload = {}) => {
             try {
                 if (typeof payload?.html === 'string' && payload.html.trim()) {
-                    return await exportPettyHtmlToPdf(event, payload, {
+                    return await exportHtmlToPdf(event, payload, {
                         dialogTitle: `حفظ ملف مصروفات ${title} PDF`,
                         fallbackName: `${prefix}_Expenses`,
                         landscape: Boolean(payload.landscape)

@@ -708,6 +708,14 @@ function extractPurchaseDetailMeta(rawQuantity, fallbackQty, rawWeights) {
 
     ipcMain.handle('save-debtor-creditor-pdf', async (event, payload) => {
         try {
+            if (typeof payload?.html === 'string' && payload.html.trim()) {
+                return await exportStatementHtmlToPdf(event, payload, {
+                    dialogTitle: 'حفظ كشف المدين والدائن PDF',
+                    fallbackName: 'Debtor_Creditor_Report',
+                    landscape: payload.landscape !== undefined ? Boolean(payload.landscape) : true
+                });
+            }
+
             const win = BrowserWindow.fromWebContents(event.sender);
             if (!win) {
                 return { success: false, error: 'No active window found' };
@@ -1012,6 +1020,14 @@ function extractPurchaseDetailMeta(rawQuantity, fallbackQty, rawWeights) {
     ipcMain.handle('save-daily-report-pdf', async (event, payload) => {
         const sourceWebContents = event.sender;
         try {
+            if (payload && typeof payload.html === 'string' && payload.html.trim().length > 0) {
+                return await exportStatementHtmlToPdf(event, payload, {
+                    dialogTitle: 'حفظ التقرير اليومي PDF',
+                    fallbackName: 'Daily_Finance_Report',
+                    landscape: Boolean(payload.landscape)
+                });
+            }
+
             const win = BrowserWindow.fromWebContents(sourceWebContents);
             if (!win) {
                 return { success: false, error: 'No active window found' };
@@ -1032,44 +1048,14 @@ function extractPurchaseDetailMeta(rawQuantity, fallbackQty, rawWeights) {
                 return { success: false, canceled: true };
             }
 
-            let pdfBuffer;
-            if (payload && typeof payload.html === 'string' && payload.html.trim().length > 0) {
-                const printWin = new BrowserWindow({
-                    show: false,
-                    width: 794,
-                    height: 1123,
-                    backgroundColor: '#ffffff',
-                    webPreferences: {
-                        sandbox: true,
-                        nodeIntegration: false,
-                        contextIsolation: true
-                    }
-                });
-                try {
-                    const dataUrl = `data:text/html;charset=utf-8,${encodeURIComponent(payload.html)}`;
-                    await printWin.loadURL(dataUrl);
-                    pdfBuffer = await printWin.webContents.printToPDF({
-                        printBackground: true,
-                        pageSize: 'A4',
-                        landscape: false,
-                        marginsType: 0,
-                        preferCSSPageSize: true
-                    });
-                } finally {
-                    if (!printWin.isDestroyed()) {
-                        printWin.destroy();
-                    }
-                }
-            } else {
-                await prepareShellFrameForPdfCapture(sourceWebContents);
-                pdfBuffer = await sourceWebContents.printToPDF({
-                    printBackground: true,
-                    pageSize: 'A4',
-                    landscape: false,
-                    marginsType: 0,
-                    preferCSSPageSize: true
-                });
-            }
+            await prepareShellFrameForPdfCapture(sourceWebContents);
+            const pdfBuffer = await sourceWebContents.printToPDF({
+                printBackground: true,
+                pageSize: 'A4',
+                landscape: false,
+                marginsType: 0,
+                preferCSSPageSize: true
+            });
 
             const title = path.basename(filePath, path.extname(filePath));
             const { PDFDocument, StandardFonts, rgb } = getPdfLib();

@@ -10,6 +10,9 @@ const state = {
     isSaving: false,
     totalAmount: 0,
     totalEgp: 0,
+    totalBankUsd: 0,
+    totalBankUsdRaw: 0,
+    totalBankEgp: 0,
     totalCount: 0,
     currentLinkedInvoice: null,
     selectedUnderCollectionId: null
@@ -324,7 +327,76 @@ function updateEgyptianAmount() {
         egyptianInput.value = totalEgp > 0 ? formatNumber(totalEgp) : '0.00';
     }
 
+    updateBankRemainingUI();
+}
+
+function getEnteredBankRemainingData() {
+    const amountEl = document.getElementById('bankRemainingAmountInput');
+    const currencyEl = document.getElementById('bankRemainingCurrencySelect');
+    const rateEl = document.getElementById('bankRemainingRateInput');
+    const avgRateVal = parseNumberInput(document.getElementById('exchangeRateInput')?.value);
+
+    const amount = amountEl && amountEl.value !== ''
+        ? roundMoney(Math.max(0, Number(amountEl.value) || 0))
+        : 0;
+    const currency = currencyEl?.value === 'جنيه' ? 'جنيه' : 'دولار';
+    const explicitRate = rateEl && rateEl.value !== '' ? Number(rateEl.value) : 0;
+    const rate = currency === 'جنيه'
+        ? roundMoney(Math.max(0, explicitRate > 0 ? explicitRate : (Number.isFinite(avgRateVal) && avgRateVal > 0 ? avgRateVal : 0)))
+        : 1;
+    const usd = amount > 0
+        ? (currency === 'جنيه' ? (rate > 0 ? roundMoney(amount / rate) : 0) : amount)
+        : 0;
+
+    return { amount, currency, rate, usd, hasExplicitRate: explicitRate > 0 };
+}
+
+function updateBankRemainingUI() {
+    const currencyEl = document.getElementById('bankRemainingCurrencySelect');
+    const rateWrap = document.getElementById('bankRemainingRateWrap');
+    const rateInput = document.getElementById('bankRemainingRateInput');
+    const equivEl = document.getElementById('bankRemainingUsdPreview');
+    const currency = currencyEl?.value === 'جنيه' ? 'جنيه' : 'دولار';
+    const isEgp = currency === 'جنيه';
+
+    if (rateWrap) {
+        rateWrap.style.display = isEgp ? 'block' : 'none';
+    }
+
+    if (isEgp && rateInput && (!rateInput.value || rateInput.dataset.autoFilled === '1')) {
+        const avgRateVal = parseNumberInput(document.getElementById('exchangeRateInput')?.value);
+        if (Number.isFinite(avgRateVal) && avgRateVal > 0) {
+            rateInput.value = avgRateVal;
+            rateInput.dataset.autoFilled = '1';
+        }
+    }
+
+    const data = getEnteredBankRemainingData();
+    if (equivEl) {
+        equivEl.textContent = isEgp
+            ? `يعادل على الفاتورة: ${formatNumber(data.usd)} $`
+            : `المخصوم من متبقي الفاتورة: ${formatNumber(data.usd)} $`;
+    }
+
     updateUnderCollectionLiveStats();
+}
+
+function getBankRemainingCellDisplay(row) {
+    const amount = Number(row.bank_remaining_amount) || 0;
+    const currency = row.bank_remaining_currency === 'جنيه' ? 'جنيه' : 'دولار';
+    const usd = Number(row.bank_remaining_usd) || 0;
+    if (amount <= 0) {
+        return '<span style="color: var(--text-muted);">—</span>';
+    }
+    if (currency === 'جنيه') {
+        return `
+            <div>
+                <span class="bank-rem-badge is-egp">${formatNumber(amount)} ج.م</span>
+                ${usd > 0 ? `<div class="sub-note" style="font-size:0.76rem;color:var(--text-muted);margin-top:2px;">≈ ${formatNumber(usd)} $</div>` : ''}
+            </div>
+        `;
+    }
+    return `<span class="bank-rem-badge is-usd">${formatNumber(amount)} $</span>`;
 }
 
 function getRowById(id) {
@@ -464,6 +536,14 @@ function renderPage() {
                         <div class="stat-value" id="exportRevenuesTotalEgp">0.00</div>
                     </div>
                 </div>
+                <div class="stat-card stat-bank">
+                    <div class="stat-icon"><i class="fas fa-university"></i></div>
+                    <div class="stat-info">
+                        <div class="stat-title">إجمالي المتبقي في البنك</div>
+                        <div class="stat-value" id="exportRevenuesTotalBank">0.00 $</div>
+                        <div id="exportRevenuesTotalBankNote" class="stat-bank-note" style="display: none;"></div>
+                    </div>
+                </div>
             </section>
 
             <section class="invoice-form-container petty-filters-card">
@@ -521,6 +601,7 @@ function renderPage() {
                                     <th>العملة</th>
                                     <th>الصرف</th>
                                     <th>المصري</th>
+                                    <th>المتبقي في البنك</th>
                                     <th>البيان</th>
                                     <th>إجراءات</th>
                                 </tr>
@@ -607,6 +688,31 @@ function renderPage() {
                                     <input type="text" id="statementInput" class="form-control" placeholder="اكتب البيان (اختياري)">
                                 </div>
                             </div>
+
+                            <div class="bank-remaining-box">
+                                <div class="bank-remaining-box-title">
+                                    <span><i class="fas fa-university text-icon"></i> المتبقي في حساب الشركة في البنك (من الفاتورة)</span>
+                                    <span class="bank-remaining-hint">يُخصم من متبقي الفاتورة تحت التحصيل ولا يُحسب خصماً ولا يدخل في إجمالي المصري</span>
+                                </div>
+                                <div class="bank-remaining-fields">
+                                    <div class="form-group">
+                                        <label><i class="fas fa-wallet text-icon"></i> المبلغ المتبقي بالبنك</label>
+                                        <input type="number" id="bankRemainingAmountInput" class="form-control" min="0" step="any" placeholder="0.00">
+                                    </div>
+                                    <div class="form-group">
+                                        <label><i class="fas fa-coins text-icon"></i> العملة</label>
+                                        <select id="bankRemainingCurrencySelect" class="form-control">
+                                            <option value="دولار">دولار ($)</option>
+                                            <option value="جنيه">جنيه (ج.م)</option>
+                                        </select>
+                                    </div>
+                                    <div class="form-group" id="bankRemainingRateWrap" style="display: none;">
+                                        <label><i class="fas fa-exchange-alt text-icon"></i> سعر الصرف (لتحويل الجنيه لدولار الفاتورة)</label>
+                                        <input type="number" id="bankRemainingRateInput" class="form-control" min="0" step="any" placeholder="سعر الصرف">
+                                    </div>
+                                    <div class="bank-remaining-equiv" id="bankRemainingUsdPreview">المخصوم من متبقي الفاتورة: 0.00 $</div>
+                                </div>
+                            </div>
                         </div>
                     </div>
                     <div class="petty-modal-footer">
@@ -691,6 +797,15 @@ function bindEvents() {
         document.getElementById('exportRevenuesForm').reset();
         document.getElementById('recordDate').value = today();
         document.getElementById('invoiceNumberInput').value = '';
+        const bankAmountEl = document.getElementById('bankRemainingAmountInput');
+        const bankCurrencyEl = document.getElementById('bankRemainingCurrencySelect');
+        const bankRateEl = document.getElementById('bankRemainingRateInput');
+        if (bankAmountEl) bankAmountEl.value = '';
+        if (bankCurrencyEl) bankCurrencyEl.value = 'دولار';
+        if (bankRateEl) {
+            bankRateEl.value = '';
+            delete bankRateEl.dataset.autoFilled;
+        }
         renderUnderCollectionInfoCard(null);
         closeInvoiceDropdown();
         initModalRateItems([{ amount: '', currency: 'دولار', exchange_rate: '', amount_egp: 0 }]);
@@ -741,6 +856,17 @@ function bindEvents() {
     });
 
     document.getElementById('previewInvoiceSyncBtn')?.addEventListener('click', openInvoiceSyncPreview);
+    document.getElementById('bankRemainingAmountInput')?.addEventListener('input', updateBankRemainingUI);
+    document.getElementById('bankRemainingCurrencySelect')?.addEventListener('change', () => {
+        const rateEl = document.getElementById('bankRemainingRateInput');
+        if (rateEl && !rateEl.value) rateEl.dataset.autoFilled = '1';
+        updateBankRemainingUI();
+    });
+    document.getElementById('bankRemainingRateInput')?.addEventListener('input', (e) => {
+        if (e.target.value) delete e.target.dataset.autoFilled;
+        else e.target.dataset.autoFilled = '1';
+        updateBankRemainingUI();
+    });
     document.getElementById('closeSyncPreviewBtn')?.addEventListener('click', closeInvoiceSyncPreview);
     document.getElementById('confirmSyncPreviewBtn')?.addEventListener('click', closeInvoiceSyncPreview);
     const syncModal = document.getElementById('invoiceSyncPreviewModal');
@@ -930,14 +1056,18 @@ function updateUnderCollectionLiveStats() {
     const enteredDiscount = discountEl && discountEl.value !== ''
         ? Math.max(0, Number(discountEl.value) || 0)
         : 0;
+    const bankData = getEnteredBankRemainingData();
+    const bankBefore = roundMoney(Number(inv.bankBefore) || 0);
+    const liveBankUsd = roundMoney(bankBefore + bankData.usd);
     const discountBefore = roundMoney(Number(inv.discountBefore) || 0);
     const liveDiscount = roundMoney(discountBefore + enteredDiscount);
     const totalUsd = Number(inv.total_usd) || 0;
     const liveNet = Math.max(0, roundMoney(totalUsd - liveDiscount));
     const paidBefore = roundMoney(Number(inv.paidBefore) || 0);
     const liveTotalPaid = roundMoney(paidBefore + currentEnteredAmount);
-    const liveRemaining = Math.max(0, roundMoney(liveNet - liveTotalPaid));
-    const liveSurplus = Math.max(0, roundMoney(liveTotalPaid - liveNet));
+    const liveTotalCovered = roundMoney(liveTotalPaid + liveBankUsd);
+    const liveRemaining = Math.max(0, roundMoney(liveNet - liveTotalCovered));
+    const liveSurplus = Math.max(0, roundMoney(liveTotalCovered - liveNet));
     const livePercent = liveNet > 0 ? roundMoney((liveRemaining / liveNet) * 100) : 0;
     const isFullyCollected = liveRemaining <= 0 && liveNet > 0;
 
@@ -951,6 +1081,19 @@ function updateUnderCollectionLiveStats() {
                 : `خصم سابق من الفواتير المرتبطة: ${formatNumber(discountBefore)} $`;
         } else {
             prevDiscBadgeEl.style.display = 'none';
+        }
+    }
+
+    const prevBankBadgeEl = document.getElementById('ucPrevBankBadge');
+    const prevBankTextEl = document.getElementById('ucPrevBankText');
+    if (prevBankBadgeEl && prevBankTextEl) {
+        if (liveBankUsd > 0) {
+            prevBankBadgeEl.style.display = 'inline-flex';
+            prevBankTextEl.textContent = bankBefore > 0 && bankData.usd > 0
+                ? `متبقي بالبنك سابقاً: ${formatNumber(bankBefore)} $ (الإجمالي بالبنك: ${formatNumber(liveBankUsd)} $)`
+                : `في حساب الشركة بالبنك: ${formatNumber(liveBankUsd)} $`;
+        } else {
+            prevBankBadgeEl.style.display = 'none';
         }
     }
 
@@ -1079,6 +1222,10 @@ function renderUnderCollectionInfoCard(inv) {
                     <i class="fas fa-tag"></i>
                     <span id="ucPrevDiscountText">خصم سابق من الفواتير المرتبطة: ${formatNumber(inv.discountBefore || 0)} $</span>
                 </span>
+                <span id="ucPrevBankBadge" style="display: ${(Number(inv.bankBefore) || 0) > 0 ? 'inline-flex' : 'none'}; align-items: center; gap: 6px; font-size: 0.82rem; font-weight: 800; color: #7c3aed; background: rgba(124, 58, 237, 0.12); border: 1px solid rgba(124, 58, 237, 0.3); padding: 4px 12px; border-radius: 999px;">
+                    <i class="fas fa-university"></i>
+                    <span id="ucPrevBankText">في حساب الشركة بالبنك: ${formatNumber(inv.bankBefore || 0)} $</span>
+                </span>
             </div>
         </div>
     `;
@@ -1147,15 +1294,20 @@ function openInvoiceSyncPreview() {
 
     const discountEl = document.getElementById('invoiceDiscountInput');
     const enteredDiscount = discountEl && discountEl.value !== '' ? Math.max(0, Number(discountEl.value) || 0) : 0;
+    const bankData = getEnteredBankRemainingData();
+    const bankBefore = roundMoney(Number(inv.bankBefore) || 0);
+    const newBankUsd = roundMoney(bankBefore + bankData.usd);
     const discountBefore = roundMoney(Number(inv.discountBefore) || 0);
     const newDiscount = roundMoney(discountBefore + enteredDiscount);
     const netBefore = Math.max(0, roundMoney((Number(inv.total_usd) || 0) - discountBefore));
     const newNet = Math.max(0, roundMoney(inv.total_usd - newDiscount));
 
+    const coveredBefore = roundMoney((Number(inv.paidBefore) || 0) + bankBefore);
     const newTotalPaid = roundMoney(inv.paidBefore + currentAmount);
-    const newRemaining = Math.max(0, roundMoney(newNet - newTotalPaid));
-    const surplusBefore = Math.max(0, roundMoney((Number(inv.paidBefore) || 0) - netBefore));
-    const newSurplus = Math.max(0, roundMoney(newTotalPaid - newNet));
+    const newTotalCovered = roundMoney(newTotalPaid + newBankUsd);
+    const newRemaining = Math.max(0, roundMoney(newNet - newTotalCovered));
+    const surplusBefore = Math.max(0, roundMoney(coveredBefore - netBefore));
+    const newSurplus = Math.max(0, roundMoney(newTotalCovered - newNet));
     const newPercent = newNet > 0 ? roundMoney((newRemaining / newNet) * 100) : 0;
     const newIsCollected = (newRemaining <= 0 && newNet > 0);
 
@@ -1203,9 +1355,14 @@ function openInvoiceSyncPreview() {
                         <td><strong>${formatNumber(roundMoney(newNet + newSurplus))} $</strong> ${newSurplus > 0 ? `<span class="surplus-badge" style="margin-inline-start: 6px;">الأصل: ${formatNumber(newNet)} $</span>` : ''}</td>
                     </tr>
                     <tr>
-                        <td>إجمالي المسدد والمحصل</td>
+                        <td>إجمالي المسدد والمحصل (المسحوب)</td>
                         <td>${formatNumber(inv.paidBefore)} $</td>
                         <td><strong style="color: #10b981;">${formatNumber(newTotalPaid)} $</strong></td>
+                    </tr>
+                    <tr>
+                        <td>المتبقي في حساب الشركة بالبنك</td>
+                        <td>${formatNumber(bankBefore)} $</td>
+                        <td><strong style="color: #7c3aed;">${formatNumber(newBankUsd)} $</strong>${bankData.amount > 0 && bankData.currency === 'جنيه' ? ` <span class="sub-note">(${formatNumber(bankData.amount)} ج.م ÷ ${formatNumber(bankData.rate)})</span>` : ''}</td>
                     </tr>
                     ${(surplusBefore > 0 || newSurplus > 0) ? `
                     <tr>
@@ -1288,6 +1445,9 @@ async function loadRecords() {
     state.totalPages = Number(result.totalPages) || 1;
     state.totalAmount = Number(result.totalAmount) || 0;
     state.totalEgp = Number(result.totalEgp) || 0;
+    state.totalBankUsd = Number(result.totalBankUsd) || 0;
+    state.totalBankUsdRaw = Number(result.totalBankUsdRaw) || 0;
+    state.totalBankEgp = Number(result.totalBankEgp) || 0;
     state.totalCount = Number(result.total) || 0;
     renderRows();
     renderPagination();
@@ -1297,6 +1457,8 @@ async function loadRecords() {
 function renderSummary() {
     const totalAmountEl = document.getElementById('exportRevenuesTotalAmount');
     const totalEgpEl = document.getElementById('exportRevenuesTotalEgp');
+    const totalBankEl = document.getElementById('exportRevenuesTotalBank');
+    const totalBankNoteEl = document.getElementById('exportRevenuesTotalBankNote');
 
     if (totalAmountEl) {
         totalAmountEl.textContent = formatNumber(state.totalAmount);
@@ -1305,12 +1467,26 @@ function renderSummary() {
     if (totalEgpEl) {
         totalEgpEl.textContent = formatNumber(state.totalEgp);
     }
+
+    if (totalBankEl) {
+        totalBankEl.textContent = `${formatNumber(state.totalBankUsd)} $`;
+    }
+
+    if (totalBankNoteEl) {
+        if (state.totalBankEgp > 0) {
+            totalBankNoteEl.textContent = `شامل: ${formatNumber(state.totalBankUsdRaw)} $ + ${formatNumber(state.totalBankEgp)} ج.م`;
+            totalBankNoteEl.style.display = 'block';
+        } else {
+            totalBankNoteEl.textContent = '';
+            totalBankNoteEl.style.display = 'none';
+        }
+    }
 }
 
 function renderRows() {
     const body = document.getElementById('recordsBody');
     if (!state.rows.length) {
-        body.innerHTML = `<tr><td colspan="10" class="petty-empty">لا توجد إيرادات تصدير مسجلة</td></tr>`;
+        body.innerHTML = `<tr><td colspan="11" class="petty-empty">لا توجد إيرادات تصدير مسجلة</td></tr>`;
         return;
     }
 
@@ -1325,6 +1501,7 @@ function renderRows() {
             <td class="currency-cell">${escapeHtml(row.currency || '')}</td>
             <td class="rate-cell">${getExchangeRateCellDisplay(row)}</td>
             <td class="egp-cell">${formatNumber(row.amount_egp)}</td>
+            <td>${getBankRemainingCellDisplay(row)}</td>
             <td class="statement-cell">${escapeHtml(row.statement || '')}</td>
             <td>
                 <button type="button" class="btn btn-outline" data-action="edit-record" data-id="${row.id}">
@@ -1369,6 +1546,25 @@ async function openEditModal(id) {
     document.getElementById('recordDate').value = row.record_date || today();
     document.getElementById('statementInput').value = row.statement || '';
     document.getElementById('invoiceNumberInput').value = row.invoice_number || '';
+
+    const bankAmountEl = document.getElementById('bankRemainingAmountInput');
+    const bankCurrencyEl = document.getElementById('bankRemainingCurrencySelect');
+    const bankRateEl = document.getElementById('bankRemainingRateInput');
+    if (bankAmountEl) {
+        bankAmountEl.value = Number(row.bank_remaining_amount) > 0 ? Number(row.bank_remaining_amount) : '';
+    }
+    if (bankCurrencyEl) {
+        bankCurrencyEl.value = row.bank_remaining_currency === 'جنيه' ? 'جنيه' : 'دولار';
+    }
+    if (bankRateEl) {
+        if (Number(row.bank_remaining_rate) > 0 && row.bank_remaining_currency === 'جنيه') {
+            bankRateEl.value = Number(row.bank_remaining_rate);
+            delete bankRateEl.dataset.autoFilled;
+        } else {
+            bankRateEl.value = '';
+            bankRateEl.dataset.autoFilled = '1';
+        }
+    }
 
     let items = parseRowItems(row);
     if (!Array.isArray(items) || !items.length) {
@@ -1455,6 +1651,12 @@ async function saveRecord(event) {
     const mergedCurrency = uniqueCurrencies.length ? uniqueCurrencies.join(' / ') : 'دولار';
 
     const discountEl = document.getElementById('invoiceDiscountInput');
+    const bankData = getEnteredBankRemainingData();
+    if (bankData.amount > 0 && bankData.currency === 'جنيه' && bankData.rate <= 0) {
+        showMessage('يرجى إدخال سعر صرف صالح للمتبقي في البنك بالجنيه', 'error');
+        return;
+    }
+
     const payload = {
         record_date: document.getElementById('recordDate').value || today(),
         amount: totalAmount,
@@ -1464,6 +1666,9 @@ async function saveRecord(event) {
         invoice_number: document.getElementById('invoiceNumberInput')?.value?.trim() || '',
         under_collection_id: state.currentLinkedInvoice?.id || state.selectedUnderCollectionId || null,
         discount_usd: discountEl ? (discountEl.value !== '' ? Number(discountEl.value) : 0) : undefined,
+        bank_remaining_amount: bankData.amount,
+        bank_remaining_currency: bankData.currency,
+        bank_remaining_rate: bankData.rate,
         items_json: JSON.stringify(cleanItems)
     };
 
@@ -1514,46 +1719,129 @@ async function saveRecord(event) {
 }
 
 async function exportPdf() {
-    const startDate = document.getElementById('startDate').value;
-    const endDate = document.getElementById('endDate').value;
-    const invoiceNumber = document.getElementById('invoiceNumberFilter')?.value?.trim() || '';
-    const statement = document.getElementById('statementFilter')?.value?.trim() || '';
-    const currentRows = state.rows.slice();
+    const exporter = window.tablePdfExport;
+    if (!exporter?.exportTablePdf) {
+        showMessage('تعذر تحميل وحدة تصدير PDF', 'error');
+        return;
+    }
 
-    const rangeParts = [];
-    if (startDate || endDate) rangeParts.push(`الفترة: ${startDate || 'البداية'} إلى ${endDate || 'اليوم'}`);
-    if (invoiceNumber) rangeParts.push(`رقم الفاتورة: ${invoiceNumber}`);
-    if (statement) rangeParts.push(`البيان: ${statement}`);
-    document.getElementById('printRange').textContent = rangeParts.join(' | ');
-
+    const filters = getFilters();
     const exportResult = await window.electronAPI.getExportRevenues({
+        ...filters,
         page: 1,
-        pageSize: 100000,
-        startDate,
-        endDate,
-        invoiceNumber,
-        statement
+        pageSize: 100000
     });
 
-    if (exportResult && exportResult.success) {
-        state.rows = Array.isArray(exportResult.rows) ? exportResult.rows : [];
-        renderRows();
+    if (!exportResult || !exportResult.success) {
+        showMessage((exportResult && exportResult.error) || 'تعذر تحميل البيانات للتصدير', 'error');
+        return;
     }
 
-    document.body.classList.add('petty-pdf-mode');
-    await new Promise((resolve) => requestAnimationFrame(resolve));
+    const rows = Array.isArray(exportResult.rows) ? exportResult.rows : [];
+    const totalAmount = Number(exportResult.totalAmount) || rows.reduce((sum, r) => sum + (Number(r.amount) || 0), 0);
+    const totalEgp = Number(exportResult.totalEgp) || rows.reduce((sum, r) => sum + (Number(r.amount_egp) || 0), 0);
+    const totalBankUsd = Number(exportResult.totalBankUsd) || rows.reduce((sum, r) => sum + (Number(r.bank_remaining_usd) || 0), 0);
+    const totalBankEgp = Number(exportResult.totalBankEgp) || 0;
+    const totalBankUsdRaw = Number(exportResult.totalBankUsdRaw) || 0;
+    const totalCount = Number(exportResult.total) || rows.length;
 
-    try {
-        const date = today();
-        const result = await window.electronAPI.saveExportRevenuesPdf({ defaultName: `Export_Revenues_${date}.pdf` });
-        if (result && result.success) {
-            showMessage('تم حفظ ملف PDF بنجاح', 'success');
-        } else if (result && !result.canceled) {
-            showMessage(result.error || 'تعذر حفظ ملف PDF', 'error');
-        }
-    } finally {
-        document.body.classList.remove('petty-pdf-mode');
-        state.rows = currentRows;
-        renderRows();
-    }
+    const metaItems = [
+        { label: 'الفترة', value: exporter.buildPeriodText(filters.startDate, filters.endDate) }
+    ];
+    if (filters.invoiceNumber) metaItems.push({ label: 'رقم الفاتورة', value: filters.invoiceNumber });
+    if (filters.statement) metaItems.push({ label: 'البيان', value: filters.statement });
+
+    await exporter.exportTablePdf({
+        title: 'كشف إيرادات التصدير',
+        sectionTitle: 'كشف إيرادات التصدير',
+        defaultName: `كشف_إيرادات_التصدير_${today()}.pdf`,
+        landscape: true,
+        metaItems,
+        cards: [
+            { label: 'إجمالي المبالغ', value: formatNumber(totalAmount), icon: 'fa-coins', tone: 'receipt' },
+            { label: 'إجمالي المصري', value: `${formatNumber(totalEgp)} ج.م`, icon: 'fa-sack-dollar', tone: 'sales' },
+            {
+                label: 'المتبقي في البنك ($)',
+                value: `${formatNumber(totalBankUsd)} $`,
+                note: totalBankEgp > 0 ? `${formatNumber(totalBankUsdRaw)} $ + ${formatNumber(totalBankEgp)} ج.م` : '',
+                icon: 'fa-university',
+                tone: 'purchase'
+            },
+            { label: 'عدد السجلات', value: totalCount.toLocaleString('en-US'), icon: 'fa-file-invoice', tone: 'balance' }
+        ],
+        columns: [
+            { header: '#', cellClass: 'idx-cell', render: (_row, idx) => String(idx + 1) },
+            { header: 'التسلسل', render: (row) => `<span class="doc-pill">${escapeHtml(row.document_number || '—')}</span>` },
+            { header: 'اليوم', render: (row) => escapeHtml(formatWeekday(row.record_date)) },
+            { header: 'التاريخ', cellClass: 'date-cell', render: (row) => escapeHtml(row.record_date || '') },
+            {
+                header: 'رقم الفاتورة',
+                render: (row) => {
+                    const inv = `<b>${escapeHtml(row.invoice_number || '—')}</b>`;
+                    const uc = row.uc_document_number ? `<div class="sub-note">${escapeHtml(row.uc_document_number)}</div>` : '';
+                    return `<div>${inv}${uc}</div>`;
+                }
+            },
+            {
+                header: 'المبلغ',
+                cellClass: 'amount',
+                render: (row) => {
+                    const items = parseRowItems(row);
+                    const surplusUsd = Number(row.invoice_surplus_usd) || 0;
+                    const parts = [`<div><b>${formatNumber(row.amount)}</b></div>`];
+                    if (Array.isArray(items) && items.length > 1) {
+                        parts.push(`<div class="sub-note">${items.map((it) => formatNumber(it.amount)).join(' + ')}</div>`);
+                    }
+                    if (surplusUsd > 0) {
+                        parts.push(`<div class="sub-note is-positive">زيادة: +${formatNumber(surplusUsd)} $</div>`);
+                    }
+                    return `<div>${parts.join('')}</div>`;
+                }
+            },
+            { header: 'العملة', render: (row) => escapeHtml(row.currency || '—') },
+            {
+                header: 'الصرف',
+                cellClass: 'amount',
+                render: (row) => {
+                    const items = parseRowItems(row);
+                    if (Array.isArray(items) && items.length > 1) {
+                        const details = items.map((it) => `${formatNumber(it.amount)} × ${formatNumber(it.exchange_rate)}`).join(' | ');
+                        return `<div><b>${formatNumber(row.exchange_rate)}</b><div class="sub-note">${escapeHtml(details)}</div></div>`;
+                    }
+                    return formatNumber(row.exchange_rate);
+                }
+            },
+            { header: 'المصري', cellClass: 'amount debit', render: (row) => `${formatNumber(row.amount_egp)} ج.م` },
+            {
+                header: 'المتبقي في البنك',
+                cellClass: 'amount',
+                render: (row) => {
+                    const bankAmt = Number(row.bank_remaining_amount) || 0;
+                    if (bankAmt <= 0) return '—';
+                    if (row.bank_remaining_currency === 'جنيه') {
+                        return `<div><b>${formatNumber(bankAmt)} ج.م</b><div class="sub-note">≈ ${formatNumber(row.bank_remaining_usd)} $</div></div>`;
+                    }
+                    return `${formatNumber(bankAmt)} $`;
+                }
+            },
+            { header: 'البيان', cellClass: 'text-cell', render: (row) => escapeHtml(row.statement || '—') }
+        ],
+        rows,
+        emptyText: 'لا توجد إيرادات تصدير مسجلة',
+        totalsRow: [
+            { text: `الإجماليات (${totalCount.toLocaleString('en-US')} سجل)`, colspan: 5 },
+            { text: formatNumber(totalAmount), cls: 'closing' },
+            { text: '', colspan: 2 },
+            { text: `${formatNumber(totalEgp)} ج.م`, cls: 'debit' },
+            { text: `${formatNumber(totalBankUsd)} $`, cls: 'credit' },
+            { text: '' }
+        ],
+        closingItems: [
+            { label: 'إجمالي المبالغ', value: formatNumber(totalAmount), icon: 'fa-coins', cls: 'bal-balance' },
+            { label: 'إجمالي المصري', value: `${formatNumber(totalEgp)} ج.م`, icon: 'fa-sack-dollar', cls: 'bal-positive' },
+            { label: 'المتبقي في البنك ($)', value: `${formatNumber(totalBankUsd)} $`, icon: 'fa-university', cls: 'bal-balance' }
+        ],
+        savePdf: (payload) => window.electronAPI.saveExportRevenuesPdf(payload),
+        notify: showMessage
+    });
 }

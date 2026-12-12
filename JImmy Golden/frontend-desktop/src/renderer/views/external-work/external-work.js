@@ -463,6 +463,9 @@ function renderPage() {
                     <button type="button" class="btn btn-primary" id="printDetailsBtn">
                         <i class="fas fa-print"></i> طباعة إذن الصفقة
                     </button>
+                    <button type="button" class="btn btn-outline" id="exportDetailsPdfBtn">
+                        <i class="fas fa-file-pdf"></i> تصدير PDF
+                    </button>
                     <button type="button" class="btn btn-outline" id="closeDetailsBtn">إغلاق</button>
                 </div>
             </div>
@@ -483,6 +486,9 @@ function renderPage() {
                 <div class="external-modal-footer">
                     <button type="button" class="btn btn-primary" id="printProfitBtn">
                         <i class="fas fa-print"></i> طباعة تقرير الربحية
+                    </button>
+                    <button type="button" class="btn btn-outline" id="exportProfitPdfBtn">
+                        <i class="fas fa-file-pdf"></i> تصدير PDF
                     </button>
                     <button type="button" class="btn btn-outline" id="closeProfitBtn">إغلاق</button>
                 </div>
@@ -558,9 +564,8 @@ function bindEvents() {
         if (e.target === detailsModal) closeDetails();
     });
 
-    document.getElementById('printDetailsBtn').addEventListener('click', () => {
-        window.print();
-    });
+    document.getElementById('printDetailsBtn').addEventListener('click', printDetailsModal);
+    document.getElementById('exportDetailsPdfBtn')?.addEventListener('click', exportDetailsModalPdf);
 
     const profitModal = document.getElementById('profitModal');
     const closeProfit = () => {
@@ -573,9 +578,8 @@ function bindEvents() {
         if (e.target === profitModal) closeProfit();
     });
 
-    document.getElementById('printProfitBtn')?.addEventListener('click', () => {
-        window.print();
-    });
+    document.getElementById('printProfitBtn')?.addEventListener('click', printProfitModal);
+    document.getElementById('exportProfitPdfBtn')?.addEventListener('click', exportProfitModalPdf);
 
     const formattedInputs = [
         'modalAdvanceUsd', 'modalAdvanceRate',
@@ -886,12 +890,186 @@ function renderPagination() {
     });
 }
 
+let currentDetailsShipment = null;
+let currentProfitReport = null;
+
+function buildShipmentDetailsDocConfig(row) {
+    const exporter = window.tablePdfExport;
+    if (!exporter || !row) return null;
+
+    const middleRows = parseMiddlePaymentsFromRow(row).flatMap((mp, idx) => ([
+        { label: mp.label || `دفعة متوسطة ${idx + 1}`, value: `$${formatMoney(mp.amount_usd)} (صرف: ${formatMoney(mp.rate)})` },
+        { label: 'المقابل بالجنيه', value: `${formatMoney(mp.amount_egp)} ج.م` }
+    ]));
+
+    const sections = [
+        {
+            sectionTitle: 'حركة دفعات الشراء والتحويلات الخارجية',
+            sectionIcon: 'fa-money-check-alt',
+            sectionTone: 'sales',
+            items: [
+                { label: 'دفعة مقدمة', value: `$${formatMoney(row.advance_amount_usd)} (صرف: ${formatMoney(row.advance_rate)})` },
+                { label: 'المقابل بالجنيه', value: `${formatMoney(row.advance_amount_egp)} ج.م` },
+                ...middleRows,
+                { label: 'دفعة نهائية', value: `$${formatMoney(row.final_amount_usd)} (صرف: ${formatMoney(row.final_amount_rate ?? row.final_rate)})` },
+                { label: 'المقابل بالجنيه', value: `${formatMoney(row.final_amount_egp)} ج.م` },
+                { label: 'إجمالي دفعات الشراء', value: `$${formatMoney(row.total_amount_usd)} = ${formatMoney(row.total_amount_egp)} ج.م`, highlight: true, span: 2 }
+            ]
+        },
+        {
+            sectionTitle: 'تكلفة المشتريات ومصاريف الشحن والتخليص',
+            sectionIcon: 'fa-coins',
+            items: [
+                { label: 'مصاريف شحن/تخليص', value: `${formatMoney(row.shipping_expenses_egp)} ج.م` },
+                { label: 'عمولة ومصاريف البنك', value: `${formatMoney(row.bank_commission_egp)} ج.م` },
+                { label: 'الكمية المنفذة', value: `${formatMoney(row.quantity_tons)} طن` },
+                { label: 'تكلفة الطن الواحد', value: `${formatMoney(row.cost_per_ton_egp)} ج.م/طن` },
+                { label: 'إجمالي تكلفة المشتريات', value: `${formatMoney(row.purchase_cost_egp)} ج.م`, highlight: true, span: 2, cls: 'bal-positive' }
+            ]
+        },
+        {
+            sectionTitle: 'حالة المخزون والمبيعات',
+            sectionIcon: 'fa-chart-line',
+            infoCols: 3,
+            items: [
+                { label: 'الكمية المتبقية للتصريف', value: `${formatMoney(row.remaining_tons ?? row.quantity_tons)} طن`, cls: 'bal-positive' },
+                { label: 'الكمية المباعة', value: `${formatMoney(row.sold_tons || 0)} طن` },
+                { label: 'صافي أرباح المبيعات حتى الآن', value: `${formatMoney(row.total_sales_profit_egp || 0)} ج.م`, highlight: true, cls: Number(row.total_sales_profit_egp || 0) >= 0 ? 'bal-positive' : 'bal-negative' }
+            ]
+        }
+    ];
+
+    if (row.notes && String(row.notes).trim()) {
+        sections.push({
+            sectionTitle: 'ملاحظات',
+            sectionIcon: 'fa-sticky-note',
+            note: row.notes
+        });
+    }
+
+    return {
+        title: 'تفاصيل شحنة مشتريات شغل خارجي',
+        defaultName: `إذن_صفقة_شغل_خارجي_${row.shipment_number || row.id}.pdf`,
+        landscape: false,
+        metaItems: [
+            { label: 'رقم الشحنة', value: row.shipment_number || '-' },
+            { label: 'تاريخ الشحنة', value: row.shipment_date || '-' },
+            { label: 'الصنف / البضاعة', value: row.item_description || '-' }
+        ],
+        cards: [
+            { label: 'إجمالي التحويلات', value: `$${formatMoney(row.total_amount_usd)}`, note: `${formatMoney(row.total_amount_egp)} ج.م`, icon: 'fa-dollar-sign', tone: 'receipt' },
+            { label: 'الكمية المنفذة', value: `${formatMoney(row.quantity_tons)} طن`, icon: 'fa-weight-hanging', tone: 'balance' },
+            { label: 'تكلفة الطن الواحد', value: `${formatMoney(row.cost_per_ton_egp)} ج.م`, icon: 'fa-tags', tone: 'purchase' },
+            { label: 'إجمالي تكلفة المشتريات', value: `${formatMoney(row.purchase_cost_egp)} ج.م`, icon: 'fa-coins', tone: 'sales' }
+        ],
+        sections,
+        closingItems: [
+            { label: 'إجمالي تكلفة المشتريات', value: `${formatMoney(row.purchase_cost_egp)} ج.م`, icon: 'fa-coins', cls: 'bal-balance' },
+            { label: 'الكمية المتبقية', value: `${formatMoney(row.remaining_tons ?? row.quantity_tons)} طن`, icon: 'fa-boxes', cls: 'bal-positive' }
+        ],
+        savePdf: (payload) => window.electronAPI.saveExternalWorkShipmentsPdf(payload),
+        notify: showMessage
+    };
+}
+
+function buildShipmentProfitDocConfig(data) {
+    const exporter = window.tablePdfExport;
+    if (!exporter || !data) return null;
+
+    const { shipment, sales = [], summary } = data;
+    const profitCls = Number(summary.totalProfitEgp) >= 0 ? 'bal-positive' : 'bal-negative';
+
+    return {
+        title: 'تقرير ربحية ومبيعات الشحنة - شغل خارجي',
+        defaultName: `ربحية_الشحنة_${shipment.shipment_number || shipment.id}.pdf`,
+        landscape: true,
+        metaItems: [
+            { label: 'رقم الشحنة', value: shipment.shipment_number || '-' },
+            { label: 'تاريخ الشحنة', value: shipment.shipment_date || '-' },
+            { label: 'الصنف / البضاعة', value: shipment.item_description || '-' },
+            { label: 'تكلفة شراء الطن', value: `${formatMoney(summary.costPerTonEgp)} ج.م/طن` }
+        ],
+        cards: [
+            { label: 'إجمالي تكلفة الشراء', value: `${formatMoney(summary.purchaseCostEgp)} ج.م`, icon: 'fa-coins', tone: 'purchase' },
+            { label: `المبيعات المحققة (${summary.salesCount} إذن)`, value: `${formatMoney(summary.totalSalesAmountEgp)} ج.م`, icon: 'fa-file-invoice-dollar', tone: 'receipt' },
+            { label: 'صافي الأرباح المحققة', value: `${formatMoney(summary.totalProfitEgp)} ج.م`, icon: 'fa-chart-line', tone: Number(summary.totalProfitEgp) >= 0 ? 'sales' : 'payment' },
+            { label: 'المتبقي للتصريف', value: `${formatMoney(summary.remainingTons)} طن`, note: `نسبة التصريف: ${summary.soldPercentage}% (${formatMoney(summary.totalSoldTons)} / ${formatMoney(summary.totalPurchasedTons)} طن)`, icon: 'fa-boxes', tone: 'balance' }
+        ],
+        sectionTitle: 'حركة أذونات البيع المنفذة على هذه الشحنة',
+        sectionIcon: 'fa-list-alt',
+        columns: [
+            { header: '#', cellClass: 'idx-cell', render: (_row, idx) => String(idx + 1) },
+            { header: 'رقم إذن البيع', render: (s) => `<span class="doc-pill">${escapeHtml(s.sale_number || '—')}</span>` },
+            { header: 'تاريخ البيع', cellClass: 'date-cell', render: (s) => escapeHtml(s.sale_date || '') },
+            { header: 'العميل / المشتري', cellClass: 'text-cell', render: (s) => escapeHtml(s.customer_name || '—') },
+            { header: 'الكمية (طن)', cellClass: 'amount', render: (s) => `${formatMoney(s.quantity_tons)} طن` },
+            { header: 'سعر الطن', cellClass: 'amount', render: (s) => `${formatMoney(s.unit_price_egp)} ج.م` },
+            { header: 'إجمالي البيع', cellClass: 'amount debit', render: (s) => `${formatMoney(s.total_amount_egp)} ج.م` },
+            { header: 'تكلفة البضاعة', cellClass: 'amount', render: (s) => `${formatMoney(s.total_cost_egp)} ج.م` },
+            { header: 'صافي الربح', cellClass: 'amount', render: (s) => `<span class="${Number(s.net_profit_egp) >= 0 ? 'bal-positive' : 'bal-negative'}">${formatMoney(s.net_profit_egp)} ج.م</span>` }
+        ],
+        rows: sales,
+        emptyText: `لم يتم تسجيل أي أذونات بيع لهذه الشحنة حتى الآن، كامل الكمية (${formatMoney(summary.totalPurchasedTons)} طن) متاحة للتصريف.`,
+        totalsRow: sales.length ? [
+            { text: 'الإجمالي', colspan: 4 },
+            { text: `${formatMoney(summary.totalSoldTons)} طن` },
+            { text: '-' },
+            { text: `${formatMoney(summary.totalSalesAmountEgp)} ج.م`, cls: 'debit' },
+            { text: `${formatMoney(summary.totalSalesCostEgp)} ج.م` },
+            { text: `${formatMoney(summary.totalProfitEgp)} ج.م`, cls: 'closing' }
+        ] : null,
+        closingItems: [
+            { label: 'نسبة تصريف الشحنة', value: `${summary.soldPercentage}%`, icon: 'fa-percent', cls: 'bal-balance' },
+            { label: 'صافي الأرباح المحققة', value: `${formatMoney(summary.totalProfitEgp)} ج.م`, icon: 'fa-chart-line', cls: profitCls }
+        ],
+        savePdf: (payload) => window.electronAPI.saveExternalWorkShipmentsPdf(payload),
+        notify: showMessage
+    };
+}
+
+async function printDetailsModal() {
+    const config = buildShipmentDetailsDocConfig(currentDetailsShipment);
+    if (!config) {
+        showMessage('تعذر تجهيز مستند الشحنة للطباعة', 'error');
+        return;
+    }
+    await window.tablePdfExport.printTableDocument(config);
+}
+
+async function exportDetailsModalPdf() {
+    const config = buildShipmentDetailsDocConfig(currentDetailsShipment);
+    if (!config) {
+        showMessage('تعذر تجهيز مستند الشحنة للتصدير', 'error');
+        return;
+    }
+    await window.tablePdfExport.exportTablePdf(config);
+}
+
+async function printProfitModal() {
+    const config = buildShipmentProfitDocConfig(currentProfitReport);
+    if (!config) {
+        showMessage('تعذر تجهيز تقرير الربحية للطباعة', 'error');
+        return;
+    }
+    await window.tablePdfExport.printTableDocument(config);
+}
+
+async function exportProfitModalPdf() {
+    const config = buildShipmentProfitDocConfig(currentProfitReport);
+    if (!config) {
+        showMessage('تعذر تجهيز تقرير الربحية للتصدير', 'error');
+        return;
+    }
+    await window.tablePdfExport.exportTablePdf(config);
+}
+
 function viewShipmentDetails(id) {
     const row = getRowById(id);
     if (!row) {
         showMessage('تعذر العثور على بيانات الشحنة', 'error');
         return;
     }
+    currentDetailsShipment = row;
 
     document.getElementById('detailsContent').innerHTML = `
         <div class="details-top-grid">
@@ -1015,6 +1193,7 @@ async function viewShipmentProfitability(id) {
     }
 
     const { shipment, sales, summary } = result;
+    currentProfitReport = { shipment, sales, summary };
     const profitColor = summary.totalProfitEgp >= 0 ? '#059669' : '#dc2626';
 
     document.getElementById('profitContent').innerHTML = `
@@ -1244,37 +1423,107 @@ async function saveShipment(event) {
 }
 
 async function exportPdf() {
-    const filters = getFilters();
-    const startDate = filters.startDate;
-    const endDate = filters.endDate;
-    const currentRows = state.rows.slice();
-    document.getElementById('printRange').textContent = startDate || endDate
-        ? `الفترة: ${startDate || 'البداية'} إلى ${endDate || 'اليوم'}`
-        : '';
+    const exporter = window.tablePdfExport;
+    if (!exporter?.exportTablePdf) {
+        showMessage('تعذر تحميل وحدة تصدير PDF', 'error');
+        return;
+    }
 
+    const filters = getFilters();
     const exportResult = await window.electronAPI.getExternalWorkShipments({
         ...filters,
         page: 1,
         pageSize: 100000
     });
 
-    if (exportResult && exportResult.success) {
-        state.rows = Array.isArray(exportResult.shipments) ? exportResult.shipments : [];
-        renderRows();
+    if (!exportResult || !exportResult.success) {
+        showMessage((exportResult && exportResult.error) || 'تعذر تحميل البيانات للتصدير', 'error');
+        return;
     }
 
-    try {
-        const date = today();
-        const result = await window.electronAPI.saveExternalWorkShipmentsPdf({
-            defaultName: `External_Work_Shipments_${date}.pdf`
-        });
-        if (result && result.success) {
-            showMessage('تم حفظ ملف PDF بنجاح', 'success');
-        } else if (result && !result.canceled) {
-            showMessage(result.error || 'تعذر حفظ ملف PDF', 'error');
-        }
-    } finally {
-        state.rows = currentRows;
-        renderRows();
-    }
+    const rows = Array.isArray(exportResult.shipments) ? exportResult.shipments : [];
+    const stats = exportResult.stats || {};
+    const totalCount = Number(exportResult.total) || rows.length;
+
+    const metaItems = [
+        { label: 'الفترة', value: exporter.buildPeriodText(filters.startDate, filters.endDate) }
+    ];
+    if (filters.search) metaItems.push({ label: 'بحث', value: filters.search });
+
+    await exporter.exportTablePdf({
+        title: 'كشف مشتريات الشغل الخارجي',
+        sectionTitle: 'كشف صفقات وشحنات مشتريات الشغل الخارجي',
+        defaultName: `كشف_مشتريات_الشغل_الخارجي_${today()}.pdf`,
+        landscape: true,
+        metaItems,
+        cards: [
+            {
+                label: 'إجمالي دفعات الشراء',
+                value: `${formatMoney(stats.totalSalesEgp)} ج.م`,
+                note: `المقابل: $${formatMoney(stats.totalSalesUsd)}`,
+                icon: 'fa-hand-holding-usd',
+                tone: 'receipt'
+            },
+            {
+                label: 'مصاريف الشحن والتخليص',
+                value: `${formatMoney(stats.totalShippingEgp)} ج.م`,
+                icon: 'fa-shipping-fast',
+                tone: 'purchase'
+            },
+            {
+                label: 'عمولات ومصاريف البنك',
+                value: `${formatMoney(stats.totalBankFeesEgp)} ج.م`,
+                icon: 'fa-university',
+                tone: 'payment'
+            },
+            {
+                label: 'إجمالي التكلفة الكلية',
+                value: `${formatMoney(stats.totalPurchasesEgp)} ج.م`,
+                icon: 'fa-shopping-cart',
+                tone: 'sales'
+            },
+            {
+                label: 'إجمالي الكميات (بالطن)',
+                value: `${formatMoney(stats.totalQuantityTons)} طن`,
+                note: `متوسط: ${formatMoney(stats.avgCostPerTon)} ج.م | متبقي: ${formatMoney(stats.totalRemainingTons || 0)} طن`,
+                icon: 'fa-weight-hanging',
+                tone: 'balance'
+            }
+        ],
+        columns: [
+            { header: '#', cellClass: 'idx-cell', render: (_row, idx) => String(idx + 1) },
+            { header: 'رقم الشحنة', render: (row) => `<span class="doc-pill">${escapeHtml(row.shipment_number || '—')}</span>` },
+            { header: 'التاريخ', cellClass: 'date-cell', render: (row) => escapeHtml(row.shipment_date || '') },
+            { header: 'الصنف / البضاعة', cellClass: 'text-cell', render: (row) => escapeHtml(row.item_description || '—') },
+            { header: 'إجمالي الشراء ($)', cellClass: 'amount', render: (row) => `$${formatMoney(row.total_amount_usd)}` },
+            { header: 'المقابل (ج.م)', cellClass: 'amount', render: (row) => formatMoney(row.total_amount_egp) },
+            { header: 'شحن / تخليص', cellClass: 'amount', render: (row) => formatMoney(row.shipping_expenses_egp) },
+            { header: 'عمولة البنك', cellClass: 'amount', render: (row) => formatMoney(row.bank_commission_egp) },
+            { header: 'التكلفة الكلية (ج.م)', cellClass: 'amount debit', render: (row) => formatMoney(row.purchase_cost_egp) },
+            {
+                header: 'الكمية (طن)',
+                cellClass: 'amount',
+                render: (row) => `<div><b>${formatMoney(row.quantity_tons)} طن</b><div class="sub-note is-positive">متبقي: ${formatMoney(row.remaining_tons)} | مباع: ${formatMoney(row.sold_tons)}</div></div>`
+            },
+            { header: 'تكلفة الطن (ج.م)', cellClass: 'amount', render: (row) => formatMoney(row.cost_per_ton_egp) }
+        ],
+        rows,
+        emptyText: 'لا توجد صفقات مسجلة',
+        totalsRow: [
+            { text: `الإجماليات (${totalCount.toLocaleString('en-US')} صفقة)`, colspan: 4 },
+            { text: `$${formatMoney(stats.totalSalesUsd)}` },
+            { text: `${formatMoney(stats.totalSalesEgp)} ج.م` },
+            { text: `${formatMoney(stats.totalShippingEgp)} ج.م` },
+            { text: `${formatMoney(stats.totalBankFeesEgp)} ج.م` },
+            { text: `${formatMoney(stats.totalPurchasesEgp)} ج.م`, cls: 'closing' },
+            { text: `${formatMoney(stats.totalQuantityTons)} طن`, cls: 'debit' },
+            { text: formatMoney(stats.avgCostPerTon) }
+        ],
+        closingItems: [
+            { label: 'إجمالي التكلفة الكلية', value: `${formatMoney(stats.totalPurchasesEgp)} ج.م`, icon: 'fa-shopping-cart', cls: 'bal-balance' },
+            { label: 'إجمالي الكميات', value: `${formatMoney(stats.totalQuantityTons)} طن`, icon: 'fa-weight-hanging', cls: 'bal-positive' }
+        ],
+        savePdf: (payload) => window.electronAPI.saveExternalWorkShipmentsPdf(payload),
+        notify: showMessage
+    });
 }

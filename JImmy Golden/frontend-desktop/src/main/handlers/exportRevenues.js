@@ -2,6 +2,7 @@ const { app, BrowserWindow, dialog, ipcMain } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const { db } = require('../db');
+const { exportHtmlToPdf } = require('./utils');
 
 const DEFAULT_PAGE_SIZE = 50;
 
@@ -89,6 +90,21 @@ function normalizePayload(data = {}) {
     const discountUsd = (data.discount_usd !== undefined && data.discount_usd !== null && data.discount_usd !== '')
         ? roundMoney(Math.max(0, Number(data.discount_usd) || 0))
         : 0;
+    const bankRemainingAmount = (data.bank_remaining_amount !== undefined && data.bank_remaining_amount !== null && data.bank_remaining_amount !== '')
+        ? roundMoney(Math.max(0, Number(data.bank_remaining_amount) || 0))
+        : 0;
+    const rawBankCurrency = String(data.bank_remaining_currency || 'دولار').trim();
+    const bankRemainingCurrency = (rawBankCurrency === 'جنيه' || rawBankCurrency.toLowerCase() === 'egp')
+        ? 'جنيه'
+        : 'دولار';
+    const bankRemainingRate = bankRemainingCurrency === 'جنيه'
+        ? roundMoney(Math.max(0, Number(data.bank_remaining_rate) || Number(exchangeRate) || 0))
+        : 1;
+    const bankRemainingUsd = bankRemainingAmount > 0
+        ? (bankRemainingCurrency === 'جنيه'
+            ? (bankRemainingRate > 0 ? roundMoney(bankRemainingAmount / bankRemainingRate) : 0)
+            : bankRemainingAmount)
+        : 0;
 
     return {
         record_date: normalizeDate(data.record_date),
@@ -100,6 +116,10 @@ function normalizePayload(data = {}) {
         invoice_number: invoiceNumber,
         under_collection_id: underCollectionId,
         discount_usd: discountUsd,
+        bank_remaining_amount: bankRemainingAmount,
+        bank_remaining_currency: bankRemainingCurrency,
+        bank_remaining_rate: bankRemainingRate,
+        bank_remaining_usd: bankRemainingUsd,
         items_json: itemsJson
     };
 }
@@ -115,6 +135,10 @@ function validatePayload(payload) {
 
     if (!payload.currency) {
         return 'العملة مطلوبة';
+    }
+
+    if (payload.bank_remaining_amount > 0 && payload.bank_remaining_currency === 'جنيه' && payload.bank_remaining_rate <= 0) {
+        return 'يرجى إدخال سعر صرف صالح للمتبقي في البنك بالجنيه';
     }
 
     return '';
@@ -149,6 +173,7 @@ function syncUnderCollectionForInvoice(invoiceNumber, optionalDiscountUsd, under
             SELECT
                 COALESCE(SUM(e.amount), 0) as totalPaid,
                 COALESCE(SUM(COALESCE(e.discount_usd, 0)), 0) as totalExportDiscount,
+                COALESCE(SUM(COALESCE(e.bank_remaining_usd, 0)), 0) as totalBankRemainingUsd,
                 COUNT(e.id) as exportCount
             FROM export_revenues e
             WHERE (
@@ -168,8 +193,10 @@ function syncUnderCollectionForInvoice(invoiceNumber, optionalDiscountUsd, under
 
         const totalPaid = roundMoney(Number(paidRow?.totalPaid) || 0);
         const totalExportDiscount = roundMoney(Number(paidRow?.totalExportDiscount) || 0);
+        const totalBankRemainingUsd = roundMoney(Number(paidRow?.totalBankRemainingUsd) || 0);
         const exportCount = Number(paidRow?.exportCount) || 0;
-        const isCollected = totalPaid > 0 ? 1 : 0;
+        const totalCoveredUsd = roundMoney(totalPaid + totalBankRemainingUsd);
+        const isCollected = totalCoveredUsd > 0 ? 1 : 0;
 
         let discountUsd = Number(underRecord.discount_usd) || 0;
         if (exportCount > 0) {
@@ -185,12 +212,13 @@ function syncUnderCollectionForInvoice(invoiceNumber, optionalDiscountUsd, under
 
         const totalUsd = Number(underRecord.total_usd) || 0;
         const netUsd = Math.max(0, roundMoney(totalUsd - discountUsd));
-        const remainingUsd = Math.max(0, roundMoney(netUsd - totalPaid));
+        const remainingUsd = Math.max(0, roundMoney(netUsd - totalCoveredUsd));
         const remainingValue = netUsd > 0 ? roundMoney((remainingUsd / netUsd) * 100) : 0;
 
         db.prepare(`
             UPDATE under_collection_records
             SET discount_usd = @discount_usd,
+                bank_remaining_usd = @bank_remaining_usd,
                 net_usd = @net_usd,
                 remaining_usd = @remaining_usd,
                 remaining_value = @remaining_value,
@@ -199,6 +227,7 @@ function syncUnderCollectionForInvoice(invoiceNumber, optionalDiscountUsd, under
             WHERE id = @id
         `).run({
             discount_usd: discountUsd,
+            bank_remaining_usd: totalBankRemainingUsd,
             net_usd: netUsd,
             remaining_usd: remainingUsd,
             remaining_value: remainingValue,
@@ -214,6 +243,21 @@ function register() {
     } catch (_) {}
     try {
         db.exec('ALTER TABLE export_revenues ADD COLUMN discount_usd REAL NOT NULL DEFAULT 0');
+    } catch (_) {}
+    try {
+        db.exec('ALTER TABLE export_revenues ADD COLUMN bank_remaining_amount REAL NOT NULL DEFAULT 0');
+    } catch (_) {}
+    try {
+        db.exec("ALTER TABLE export_revenues ADD COLUMN bank_remaining_currency TEXT DEFAULT 'دولار'");
+    } catch (_) {}
+    try {
+        db.exec('ALTER TABLE export_revenues ADD COLUMN bank_remaining_rate REAL NOT NULL DEFAULT 0');
+    } catch (_) {}
+    try {
+        db.exec('ALTER TABLE export_revenues ADD COLUMN bank_remaining_usd REAL NOT NULL DEFAULT 0');
+    } catch (_) {}
+    try {
+        db.exec('ALTER TABLE under_collection_records ADD COLUMN bank_remaining_usd REAL NOT NULL DEFAULT 0');
     } catch (_) {}
 
     ipcMain.handle('get-next-export-revenue-number', () => {
@@ -257,7 +301,10 @@ function register() {
             const totals = db.prepare(`
                 SELECT
                     COALESCE(SUM(amount), 0) as totalAmount,
-                    COALESCE(SUM(amount_egp), 0) as totalEgp
+                    COALESCE(SUM(amount_egp), 0) as totalEgp,
+                    COALESCE(SUM(COALESCE(bank_remaining_usd, 0)), 0) as totalBankUsd,
+                    COALESCE(SUM(CASE WHEN COALESCE(bank_remaining_currency, 'دولار') != 'جنيه' THEN COALESCE(bank_remaining_amount, 0) ELSE 0 END), 0) as totalBankUsdRaw,
+                    COALESCE(SUM(CASE WHEN bank_remaining_currency = 'جنيه' THEN COALESCE(bank_remaining_amount, 0) ELSE 0 END), 0) as totalBankEgp
                 FROM export_revenues
                 ${whereSql}
             `).get(args);
@@ -265,17 +312,23 @@ function register() {
                 SELECT e.id, e.document_number, e.record_date, e.amount, e.currency,
                        e.exchange_rate, e.amount_egp, e.statement, e.invoice_number,
                        COALESCE(e.discount_usd, 0) as discount_usd,
+                       COALESCE(e.bank_remaining_amount, 0) as bank_remaining_amount,
+                       COALESCE(e.bank_remaining_currency, 'دولار') as bank_remaining_currency,
+                       COALESCE(e.bank_remaining_rate, 0) as bank_remaining_rate,
+                       COALESCE(e.bank_remaining_usd, 0) as bank_remaining_usd,
                        COALESCE(uc.id, e.under_collection_id) as under_collection_id,
                        uc.document_number as uc_document_number,
                        e.items_json, e.created_at,
                        CASE
-                           WHEN uc.net_usd IS NOT NULL AND COALESCE(exp_tot.total_paid, 0) > uc.net_usd THEN
-                               ROUND(COALESCE(exp_tot.total_paid, 0) - uc.net_usd, 2)
+                           WHEN uc.net_usd IS NOT NULL AND COALESCE(exp_tot.total_covered, 0) > uc.net_usd THEN
+                               ROUND(COALESCE(exp_tot.total_covered, 0) - uc.net_usd, 2)
                            ELSE 0
                        END as invoice_surplus_usd
                 FROM (
                     SELECT id, document_number, record_date, amount, currency,
-                           exchange_rate, amount_egp, statement, invoice_number, under_collection_id, discount_usd, items_json, created_at,
+                           exchange_rate, amount_egp, statement, invoice_number, under_collection_id, discount_usd,
+                           bank_remaining_amount, bank_remaining_currency, bank_remaining_rate, bank_remaining_usd,
+                           items_json, created_at,
                            CASE
                                WHEN under_collection_id IS NOT NULL AND EXISTS (SELECT 1 FROM under_collection_records u_chk WHERE u_chk.id = export_revenues.under_collection_id)
                                    THEN under_collection_id
@@ -310,7 +363,8 @@ function register() {
                                 LIMIT 1
                             )
                         END as target_uc_id,
-                        SUM(er.amount) as total_paid
+                        SUM(er.amount) as total_paid,
+                        SUM(er.amount + COALESCE(er.bank_remaining_usd, 0)) as total_covered
                     FROM export_revenues er
                     WHERE (er.under_collection_id IS NOT NULL) OR (er.invoice_number IS NOT NULL AND TRIM(er.invoice_number) != '')
                     GROUP BY target_uc_id
@@ -324,6 +378,9 @@ function register() {
                 total,
                 totalAmount: roundMoney(totals.totalAmount),
                 totalEgp: roundMoney(totals.totalEgp),
+                totalBankUsd: roundMoney(totals.totalBankUsd),
+                totalBankUsdRaw: roundMoney(totals.totalBankUsdRaw),
+                totalBankEgp: roundMoney(totals.totalBankEgp),
                 page,
                 pageSize,
                 totalPages: Math.max(1, Math.ceil(total / pageSize))
@@ -376,11 +433,15 @@ function register() {
                 const info = db.prepare(`
                     INSERT INTO export_revenues (
                         document_number, record_date, amount, currency,
-                        exchange_rate, amount_egp, statement, invoice_number, under_collection_id, discount_usd, items_json
+                        exchange_rate, amount_egp, statement, invoice_number, under_collection_id,
+                        discount_usd, bank_remaining_amount, bank_remaining_currency, bank_remaining_rate, bank_remaining_usd,
+                        items_json
                     )
                     VALUES (
                         @document_number, @record_date, @amount, @currency,
-                        @exchange_rate, @amount_egp, @statement, @invoice_number, @under_collection_id, @discount_usd, @items_json
+                        @exchange_rate, @amount_egp, @statement, @invoice_number, @under_collection_id,
+                        @discount_usd, @bank_remaining_amount, @bank_remaining_currency, @bank_remaining_rate, @bank_remaining_usd,
+                        @items_json
                     )
                 `).run({
                     document_number: documentNumber,
@@ -393,6 +454,10 @@ function register() {
                     invoice_number: payload.invoice_number || null,
                     under_collection_id: payload.under_collection_id || null,
                     discount_usd: roundMoney(payload.discount_usd || 0),
+                    bank_remaining_amount: roundMoney(payload.bank_remaining_amount || 0),
+                    bank_remaining_currency: payload.bank_remaining_currency || 'دولار',
+                    bank_remaining_rate: roundMoney(payload.bank_remaining_rate || 0),
+                    bank_remaining_usd: roundMoney(payload.bank_remaining_usd || 0),
                     items_json: payload.items_json || null
                 });
 
@@ -469,6 +534,10 @@ function register() {
                         invoice_number = @invoice_number,
                         under_collection_id = @under_collection_id,
                         discount_usd = @discount_usd,
+                        bank_remaining_amount = @bank_remaining_amount,
+                        bank_remaining_currency = @bank_remaining_currency,
+                        bank_remaining_rate = @bank_remaining_rate,
+                        bank_remaining_usd = @bank_remaining_usd,
                         items_json = @items_json
                     WHERE id = @id
                 `).run({
@@ -481,6 +550,10 @@ function register() {
                     invoice_number: payload.invoice_number || null,
                     under_collection_id: payload.under_collection_id || null,
                     discount_usd: roundMoney(payload.discount_usd || 0),
+                    bank_remaining_amount: roundMoney(payload.bank_remaining_amount || 0),
+                    bank_remaining_currency: payload.bank_remaining_currency || 'دولار',
+                    bank_remaining_rate: roundMoney(payload.bank_remaining_rate || 0),
+                    bank_remaining_usd: roundMoney(payload.bank_remaining_usd || 0),
                     items_json: payload.items_json || null,
                     id
                 });
@@ -577,15 +650,32 @@ function register() {
 
             const excludeId = Number(exportRevenueId) || null;
             let currentRecordDiscount = 0;
+            let currentRecordBankAmount = 0;
+            let currentRecordBankCurrency = 'دولار';
+            let currentRecordBankRate = 0;
+            let currentRecordBankUsd = 0;
             if (excludeId) {
-                const currentExpRow = db.prepare('SELECT COALESCE(discount_usd, 0) as discount_usd FROM export_revenues WHERE id = ?').get(excludeId);
+                const currentExpRow = db.prepare(`
+                    SELECT COALESCE(discount_usd, 0) as discount_usd,
+                           COALESCE(bank_remaining_amount, 0) as bank_remaining_amount,
+                           COALESCE(bank_remaining_currency, 'دولار') as bank_remaining_currency,
+                           COALESCE(bank_remaining_rate, 0) as bank_remaining_rate,
+                           COALESCE(bank_remaining_usd, 0) as bank_remaining_usd
+                    FROM export_revenues
+                    WHERE id = ?
+                `).get(excludeId);
                 currentRecordDiscount = roundMoney(Number(currentExpRow?.discount_usd) || 0);
+                currentRecordBankAmount = roundMoney(Number(currentExpRow?.bank_remaining_amount) || 0);
+                currentRecordBankCurrency = currentExpRow?.bank_remaining_currency === 'جنيه' ? 'جنيه' : 'دولار';
+                currentRecordBankRate = roundMoney(Number(currentExpRow?.bank_remaining_rate) || 0);
+                currentRecordBankUsd = roundMoney(Number(currentExpRow?.bank_remaining_usd) || 0);
             }
 
             const paidRow = db.prepare(`
                 SELECT
                     COALESCE(SUM(e.amount), 0) as paidBefore,
                     COALESCE(SUM(COALESCE(e.discount_usd, 0)), 0) as exportDiscountBefore,
+                    COALESCE(SUM(COALESCE(e.bank_remaining_usd, 0)), 0) as bankBefore,
                     COUNT(e.id) as countBefore
                 FROM export_revenues e
                 WHERE (
@@ -607,6 +697,7 @@ function register() {
             const totalUsd = Number(underRecord.total_usd) || 0;
             const ucDiscountUsd = roundMoney(Number(underRecord.discount_usd) || 0);
             const exportDiscountBefore = roundMoney(Number(paidRow?.exportDiscountBefore) || 0);
+            const bankBefore = roundMoney(Number(paidRow?.bankBefore) || 0);
             const countBefore = Number(paidRow?.countBefore) || 0;
             const discountBefore = (countBefore > 0 || excludeId)
                 ? Math.max(exportDiscountBefore, roundMoney(Math.max(0, ucDiscountUsd - currentRecordDiscount)))
@@ -615,8 +706,9 @@ function register() {
             const netUsd = Math.max(0, roundMoney(totalUsd - discountUsd));
             const netBefore = Math.max(0, roundMoney(totalUsd - discountBefore));
             const paidBefore = roundMoney(Number(paidRow?.paidBefore) || 0);
-            const remainingBefore = Math.max(0, roundMoney(netBefore - paidBefore));
-            const surplusBefore = Math.max(0, roundMoney(paidBefore - netBefore));
+            const coveredBefore = roundMoney(paidBefore + bankBefore);
+            const remainingBefore = Math.max(0, roundMoney(netBefore - coveredBefore));
+            const surplusBefore = Math.max(0, roundMoney(coveredBefore - netBefore));
             const remainingPercentBefore = netBefore > 0 ? roundMoney((remainingBefore / netBefore) * 100) : 0;
 
             return {
@@ -633,6 +725,11 @@ function register() {
                     discount_usd: discountUsd,
                     discountBefore,
                     currentRecordDiscount,
+                    bankBefore,
+                    currentRecordBankAmount,
+                    currentRecordBankCurrency,
+                    currentRecordBankRate,
+                    currentRecordBankUsd,
                     netBefore,
                     net_usd: netUsd,
                     paidBefore,
@@ -726,19 +823,20 @@ function register() {
                         ELSE u.total_usd 
                     END as net_usd,
                     COALESCE(exp.total_paid, 0) as total_paid,
+                    COALESCE(exp.total_bank_usd, 0) as bank_remaining_usd,
                     CASE 
-                        WHEN COALESCE(exp.total_paid, 0) > (CASE WHEN u.net_usd > 0 OR u.discount_usd > 0 THEN u.net_usd ELSE u.total_usd END) THEN 
-                            ROUND(COALESCE(exp.total_paid, 0) - (CASE WHEN u.net_usd > 0 OR u.discount_usd > 0 THEN u.net_usd ELSE u.total_usd END), 2)
+                        WHEN (COALESCE(exp.total_paid, 0) + COALESCE(exp.total_bank_usd, 0)) > (CASE WHEN u.net_usd > 0 OR u.discount_usd > 0 THEN u.net_usd ELSE u.total_usd END) THEN 
+                            ROUND((COALESCE(exp.total_paid, 0) + COALESCE(exp.total_bank_usd, 0)) - (CASE WHEN u.net_usd > 0 OR u.discount_usd > 0 THEN u.net_usd ELSE u.total_usd END), 2)
                         ELSE 0
                     END as surplus_usd,
                     CASE 
-                        WHEN u.is_collected = 1 AND u.remaining_usd > 0 AND COALESCE(exp.total_paid, 0) = 0 THEN u.remaining_usd
-                        WHEN u.is_collected = 1 AND u.remaining_usd = 0 AND COALESCE(exp.total_paid, 0) = 0 THEN 0
-                        ELSE MAX(0, (CASE WHEN u.net_usd > 0 OR u.discount_usd > 0 THEN u.net_usd ELSE u.total_usd END) - COALESCE(exp.total_paid, 0))
+                        WHEN u.is_collected = 1 AND u.remaining_usd > 0 AND (COALESCE(exp.total_paid, 0) + COALESCE(exp.total_bank_usd, 0)) = 0 THEN u.remaining_usd
+                        WHEN u.is_collected = 1 AND u.remaining_usd = 0 AND (COALESCE(exp.total_paid, 0) + COALESCE(exp.total_bank_usd, 0)) = 0 THEN 0
+                        ELSE MAX(0, ROUND((CASE WHEN u.net_usd > 0 OR u.discount_usd > 0 THEN u.net_usd ELSE u.total_usd END) - (COALESCE(exp.total_paid, 0) + COALESCE(exp.total_bank_usd, 0)), 2))
                     END as remaining_usd,
                     u.remaining_value, 
                     CASE 
-                        WHEN COALESCE(exp.total_paid, 0) > 0 THEN 1 
+                        WHEN (COALESCE(exp.total_paid, 0) + COALESCE(exp.total_bank_usd, 0)) > 0 THEN 1 
                         ELSE u.is_collected 
                     END as is_collected
                 FROM under_collection_records u
@@ -755,7 +853,8 @@ function register() {
                                 LIMIT 1
                             )
                         END as target_uc_id,
-                        SUM(e.amount) as total_paid
+                        SUM(e.amount) as total_paid,
+                        SUM(COALESCE(e.bank_remaining_usd, 0)) as total_bank_usd
                     FROM export_revenues e
                     WHERE (e.under_collection_id IS NOT NULL) OR (e.invoice_number IS NOT NULL AND TRIM(e.invoice_number) != '')
                     GROUP BY target_uc_id
@@ -771,6 +870,14 @@ function register() {
 
     ipcMain.handle('save-export-revenues-pdf', async (event, payload = {}) => {
         try {
+            if (typeof payload?.html === 'string' && payload.html.trim()) {
+                return await exportHtmlToPdf(event, payload, {
+                    dialogTitle: 'حفظ ملف إيرادات التصدير PDF',
+                    fallbackName: 'Export_Revenues',
+                    landscape: payload.landscape !== undefined ? Boolean(payload.landscape) : true
+                });
+            }
+
             const win = BrowserWindow.fromWebContents(event.sender);
             if (!win) {
                 return { success: false, error: 'No active window found' };

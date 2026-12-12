@@ -16,6 +16,11 @@ const state = {
     totalDiscount: 0,
     discountedCount: 0,
     discountedRows: [],
+    totalBankRemainingUsd: 0,
+    totalBankRemainingUsdRaw: 0,
+    totalBankRemainingEgp: 0,
+    bankRemainingCount: 0,
+    bankRemainingRows: [],
     remainingCount: 0,
     remainingRows: [],
     totalCount: 0,
@@ -929,7 +934,7 @@ function renderPage() {
                 <div class="stat-card stat-total">
                     <div class="stat-icon"><i class="fas fa-dollar-sign"></i></div>
                     <div class="stat-info">
-                        <div class="stat-title">إجمالي الفواتير بالدولار</div>
+                        <div class="stat-title" title="إجمالي الفواتير بالدولار">إجمالي الفواتير ($)</div>
                         <div class="stat-value" id="underCollectionTotalAmount">0.00</div>
                         <div id="underCollectionTotalSurplusNote" style="display: none;"></div>
                     </div>
@@ -937,7 +942,7 @@ function renderPage() {
                 <div class="stat-card stat-collected">
                     <div class="stat-icon"><i class="fas fa-check-double"></i></div>
                     <div class="stat-info">
-                        <div class="stat-title">إجمالي المحصل بالدولار</div>
+                        <div class="stat-title" title="إجمالي المحصل بالدولار">إجمالي المحصل ($)</div>
                         <div class="stat-value" id="underCollectionTotalCollected">0.00</div>
                         <div id="underCollectionCollectedSurplusNote" style="display: none;"></div>
                     </div>
@@ -945,15 +950,23 @@ function renderPage() {
                 <div class="stat-card stat-remaining" id="underCollectionRemainingCard" role="button" tabindex="0" title="اضغط لعرض تفاصيل الفواتير المتبقية وفلترتها">
                     <div class="stat-icon"><i class="fas fa-clock"></i></div>
                     <div class="stat-info">
-                        <div class="stat-title">إجمالي الفواتير بالدولار بعد التحصيل</div>
+                        <div class="stat-title" title="إجمالي الفواتير بالدولار بعد التحصيل">المتبقي بعد التحصيل</div>
                         <div class="stat-value" id="underCollectionTotalRemaining">0.00</div>
                         <div id="underCollectionRemainingNote" class="stat-discount-note"></div>
+                    </div>
+                </div>
+                <div class="stat-card stat-bank-remaining" id="underCollectionBankRemainingCard" role="button" tabindex="0" title="اضغط لعرض تفاصيل الفواتير الموجودة في حساب البنك">
+                    <div class="stat-icon"><i class="fas fa-university"></i></div>
+                    <div class="stat-info">
+                        <div class="stat-title" title="إجمالي المتبقي في حساب البنك">المتبقي في البنك</div>
+                        <div class="stat-value" id="underCollectionTotalBankRemaining">0.00</div>
+                        <div id="underCollectionBankRemainingNote" class="stat-bank-note"></div>
                     </div>
                 </div>
                 <div class="stat-card stat-discount" id="underCollectionDiscountCard" role="button" tabindex="0" title="اضغط لعرض تفاصيل الفواتير المخصومة">
                     <div class="stat-icon"><i class="fas fa-tags"></i></div>
                     <div class="stat-info">
-                        <div class="stat-title">إجمالي الخصم بالدولار</div>
+                        <div class="stat-title" title="إجمالي الخصم بالدولار">إجمالي الخصم ($)</div>
                         <div class="stat-value" id="underCollectionTotalDiscount">0.00</div>
                         <div id="underCollectionDiscountNote" class="stat-discount-note"></div>
                     </div>
@@ -1235,6 +1248,28 @@ function renderPage() {
                 </div>
             </div>
         </div>
+        <div id="bankRemainingDetailsModal" class="petty-modal-overlay hidden" style="z-index: 100001;">
+            <div class="petty-modal-card bank-remaining-modal-card" role="dialog" aria-modal="true" aria-labelledby="bankRemainingDetailsTitle">
+                <div class="petty-modal-header" style="padding: 14px 22px;">
+                    <div class="petty-modal-title">
+                        <i class="fas fa-university" style="color: #7c3aed;"></i>
+                        <h2 id="bankRemainingDetailsTitle">تفاصيل الفواتير الموجودة في حساب الشركة بالبنك</h2>
+                    </div>
+                    <button type="button" class="petty-modal-close" id="closeBankRemainingDetailsBtn" aria-label="إغلاق">
+                        <i class="fas fa-times"></i>
+                    </button>
+                </div>
+                <div class="petty-modal-body" id="bankRemainingDetailsContent" style="padding: 18px 22px; max-height: 80vh;"></div>
+                <div class="petty-modal-footer" style="padding: 12px 22px; justify-content: space-between;">
+                    <button type="button" class="btn btn-outline" id="exportBankRemainingPdfBtn" style="border-radius: 8px; padding: 8px 18px; font-weight: 700; display: inline-flex; align-items: center; gap: 8px;">
+                        <i class="fas fa-file-pdf"></i> تصدير PDF
+                    </button>
+                    <button type="button" class="btn btn-primary" id="confirmBankRemainingDetailsBtn" style="border-radius: 8px; padding: 8px 24px;">
+                        إغلاق
+                    </button>
+                </div>
+            </div>
+        </div>
         <div id="ucProductDropdownPortal" class="uc-product-dropdown hidden" role="listbox"></div>
     `;
 }
@@ -1388,6 +1423,22 @@ function bindEvents() {
     const remainingDetailsModal = document.getElementById('remainingDetailsModal');
     remainingDetailsModal?.addEventListener('click', (e) => {
         if (e.target === remainingDetailsModal) closeRemainingDetailsModal();
+    });
+
+    const bankRemainingCard = document.getElementById('underCollectionBankRemainingCard');
+    bankRemainingCard?.addEventListener('click', openBankRemainingDetailsModal);
+    bankRemainingCard?.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            openBankRemainingDetailsModal();
+        }
+    });
+    document.getElementById('closeBankRemainingDetailsBtn')?.addEventListener('click', closeBankRemainingDetailsModal);
+    document.getElementById('confirmBankRemainingDetailsBtn')?.addEventListener('click', closeBankRemainingDetailsModal);
+    document.getElementById('exportBankRemainingPdfBtn')?.addEventListener('click', exportBankRemainingDetailsPdf);
+    const bankRemainingDetailsModal = document.getElementById('bankRemainingDetailsModal');
+    bankRemainingDetailsModal?.addEventListener('click', (e) => {
+        if (e.target === bankRemainingDetailsModal) closeBankRemainingDetailsModal();
     });
 
     window.financialPagination?.bind(document.getElementById('pagination'), {
@@ -1938,6 +1989,12 @@ function getRemainingFilterDescription() {
 }
 
 async function exportRemainingDetailsPdf() {
+    const exporter = window.tablePdfExport;
+    if (!exporter?.exportTablePdf) {
+        showMessage('تعذر تحميل وحدة تصدير PDF', 'error');
+        return;
+    }
+
     const allRows = getRemainingRowsList();
     const filteredRows = getFilteredRemainingRows(allRows);
     if (!filteredRows.length) {
@@ -1955,268 +2012,373 @@ async function exportRemainingDetailsPdf() {
     });
 
     const filterSummary = getRemainingFilterDescription();
-    const rowsHtml = filteredRows.map((row, idx) => {
-        const pct = row._remainingPercent;
-        const pctText = `${pct.toFixed(pct % 1 === 0 ? 0 : 2)}%`;
-        const pctBadgeClass = pct >= 99.99 ? 'pct-full' : (pct >= 30 ? 'pct-mid' : 'pct-low');
-        return `
-            <tr>
-                <td class="col-index">${idx + 1}</td>
-                <td><span class="doc-pill">${escapeHtml(row.document_number || '')}</span></td>
-                <td class="col-date">${escapeHtml(row.record_date || '')}</td>
-                <td><span class="inv-pill">${escapeHtml(row.invoice_number || '')}</span></td>
-                <td class="rem-print-statement">${escapeHtml(row.statement || '')}</td>
-                <td class="col-net">${formatMoney(row._netUsd)} $</td>
-                <td class="col-paid">${formatMoney(row._totalPaid)} $</td>
-                <td class="col-rem">${formatMoney(row._remainingUsd)} $</td>
-                <td><span class="pct-pill ${pctBadgeClass}">${pctText}</span></td>
-            </tr>
-        `;
-    }).join('');
-
     const totalPct = sumNet > 0 ? roundMoney((sumRemaining / sumNet) * 100) : 0;
-    const printHtml = `<!DOCTYPE html>
-<html lang="ar" dir="rtl">
-<head>
-<meta charset="UTF-8">
-<title>كشف تفاصيل الفواتير المتبقية ونسب التحصيل</title>
-<style>
-    @page { size: A4 landscape; margin: 10mm; }
-    * { box-sizing: border-box; }
-    body {
-        margin: 0;
-        padding: 0;
-        background: #ffffff;
-        color: #0f172a;
-        font-family: 'Segoe UI', Tahoma, Arial, sans-serif;
-        direction: rtl;
-        -webkit-print-color-adjust: exact;
-        print-color-adjust: exact;
-    }
-    .rem-print-header {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        gap: 16px;
-        padding: 14px 18px;
-        margin-bottom: 12px;
-        border-radius: 12px;
-        background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 65%, #0284c7 100%);
-        color: #ffffff;
-    }
-    .rem-print-title-wrap h1 {
-        margin: 0 0 6px;
-        font-size: 18px;
-        font-weight: 800;
-        color: #ffffff;
-    }
-    .rem-print-filter-badge {
-        display: inline-block;
-        padding: 3px 10px;
-        border-radius: 999px;
-        background: rgba(255, 255, 255, 0.16);
-        border: 1px solid rgba(255, 255, 255, 0.28);
-        font-size: 11.5px;
-        font-weight: 700;
-        color: #e0f2fe;
-    }
-    .rem-print-meta {
-        text-align: left;
-        font-size: 11.5px;
-        font-weight: 700;
-        color: #e2e8f0;
-        line-height: 1.7;
-        white-space: nowrap;
-        background: rgba(15, 23, 42, 0.35);
-        padding: 7px 12px;
-        border-radius: 8px;
-        border: 1px solid rgba(255, 255, 255, 0.16);
-    }
-    .rem-print-summary {
-        display: grid;
-        grid-template-columns: repeat(4, minmax(0, 1fr));
-        gap: 10px;
-        margin-bottom: 12px;
-    }
-    .rem-print-box {
-        border: 1px solid #cbd5e1;
-        border-top: 3px solid #0284c7;
-        border-radius: 10px;
-        padding: 8px 12px;
-        background: #f0f9ff;
-        display: flex;
-        flex-direction: column;
-        gap: 3px;
-    }
-    .rem-print-box.is-net {
-        background: #eef2ff;
-        border-color: #c7d2fe;
-        border-top-color: #4f46e5;
-    }
-    .rem-print-box.is-paid {
-        background: #ecfdf5;
-        border-color: #a7f3d0;
-        border-top-color: #059669;
-    }
-    .rem-print-box.is-rem {
-        background: #fffbeb;
-        border-color: #fde68a;
-        border-top-color: #d97706;
-    }
-    .rem-print-box span { font-size: 11px; font-weight: 700; color: #475569; }
-    .rem-print-box strong { font-size: 15px; font-weight: 800; color: #0f172a; }
-    .rem-print-box.is-net strong { color: #3730a3; }
-    .rem-print-box.is-paid strong { color: #047857; }
-    .rem-print-box.is-rem strong { color: #b45309; }
-    .rem-print-table {
-        width: 100%;
-        border-collapse: collapse;
-        font-size: 11.5px;
-        border-radius: 10px;
-        overflow: hidden;
-    }
-    .rem-print-table thead { display: table-header-group; }
-    .rem-print-table tfoot { display: table-row-group; }
-    .rem-print-table tr { page-break-inside: avoid; break-inside: avoid; }
-    .rem-print-table th,
-    .rem-print-table td {
-        border: 1px solid #dbeafe;
-        padding: 6px 8px;
-        text-align: center;
-        vertical-align: middle;
-    }
-    .rem-print-table th {
-        background: linear-gradient(180deg, #1e3a8a 0%, #1d4ed8 100%);
-        color: #ffffff;
-        font-weight: 800;
-        border-color: #1e40af;
-        padding: 8px;
-    }
-    .rem-print-table tbody tr:nth-child(odd) { background: #ffffff; }
-    .rem-print-table tbody tr:nth-child(even) { background: #f8fafc; }
-    .col-index { font-weight: 700; color: #64748b; }
-    .col-date { color: #334155; white-space: nowrap; }
-    .doc-pill {
-        display: inline-block;
-        padding: 2px 8px;
-        border-radius: 6px;
-        background: #eff6ff;
-        color: #1d4ed8;
-        border: 1px solid #bfdbfe;
-        font-weight: 800;
-        font-size: 11px;
-    }
-    .inv-pill {
-        display: inline-block;
-        padding: 2px 8px;
-        border-radius: 6px;
-        background: #f1f5f9;
-        color: #0f172a;
-        font-weight: 800;
-    }
-    .rem-print-table td.rem-print-statement {
-        text-align: right;
-        max-width: 260px;
-        word-break: break-word;
-        color: #1e293b;
-        font-weight: 600;
-    }
-    .col-net { font-weight: 700; color: #3730a3; white-space: nowrap; }
-    .col-paid { font-weight: 700; color: #059669; white-space: nowrap; }
-    .col-rem { font-weight: 800; color: #b45309; background: rgba(254, 243, 199, 0.35); white-space: nowrap; }
-    .pct-pill {
-        display: inline-block;
-        padding: 2px 9px;
-        border-radius: 999px;
-        font-weight: 800;
-        font-size: 11px;
-        white-space: nowrap;
-    }
-    .pct-pill.pct-full { background: #fee2e2; color: #b91c1c; border: 1px solid #fecaca; }
-    .pct-pill.pct-mid { background: #fef3c7; color: #b45309; border: 1px solid #fde68a; }
-    .pct-pill.pct-low { background: #d1fae5; color: #047857; border: 1px solid #a7f3d0; }
-    .rem-print-table tfoot td {
-        background: #0f172a;
-        color: #ffffff;
-        border-color: #1e293b;
-        font-weight: 800;
-        font-size: 12.5px;
-        padding: 8px;
-    }
-    .rem-print-table tfoot td.tot-net { color: #93c5fd; }
-    .rem-print-table tfoot td.tot-paid { color: #6ee7b7; }
-    .rem-print-table tfoot td.tot-rem { color: #fcd34d; }
-</style>
-</head>
-<body>
-    <div class="rem-print-header">
-        <div class="rem-print-title-wrap">
-            <h1>كشف تفاصيل الفواتير المتبقية ونسب التحصيل</h1>
-            <span class="rem-print-filter-badge">الفلتر المطبق: ${escapeHtml(filterSummary)}</span>
-        </div>
-        <div class="rem-print-meta">
-            <div>تاريخ الطباعة: ${escapeHtml(today())}</div>
-            <div>عدد الفواتير: ${filteredRows.length.toLocaleString('en-US')}</div>
-        </div>
-    </div>
-    <div class="rem-print-summary">
-        <div class="rem-print-box">
-            <span>عدد الفواتير</span>
-            <strong>${filteredRows.length.toLocaleString('en-US')} فاتورة</strong>
-        </div>
-        <div class="rem-print-box is-net">
-            <span>إجمالي صافي الفواتير</span>
-            <strong>${formatMoney(sumNet)} $</strong>
-        </div>
-        <div class="rem-print-box is-paid">
-            <span>إجمالي المحصل</span>
-            <strong>${formatMoney(sumPaid)} $</strong>
-        </div>
-        <div class="rem-print-box is-rem">
-            <span>إجمالي المتبقي</span>
-            <strong>${formatMoney(sumRemaining)} $</strong>
-        </div>
-    </div>
-    <table class="rem-print-table">
-        <thead>
-            <tr>
-                <th>م</th>
-                <th>التسلسل</th>
-                <th>التاريخ</th>
-                <th>رقم الفاتورة</th>
-                <th>البيان</th>
-                <th>صافي الفاتورة</th>
-                <th>المحصل</th>
-                <th>المتبقي</th>
-                <th>نسبة المتبقي</th>
-            </tr>
-        </thead>
-        <tbody>
-            ${rowsHtml}
-        </tbody>
-        <tfoot>
-            <tr>
-                <td colspan="5">الإجمالي النهائي</td>
-                <td class="tot-net">${formatMoney(sumNet)} $</td>
-                <td class="tot-paid">${formatMoney(sumPaid)} $</td>
-                <td class="tot-rem">${formatMoney(sumRemaining)} $</td>
-                <td class="tot-rem">${totalPct}%</td>
-            </tr>
-        </tfoot>
-    </table>
-</body>
-</html>`;
-
     const date = today();
-    const result = await window.electronAPI.saveUnderCollectionPdf({
+
+    await exporter.exportTablePdf({
+        title: 'كشف تفاصيل الفواتير المتبقية ونسب التحصيل',
+        sectionTitle: `الفواتير المتبقية (${filteredRows.length.toLocaleString('en-US')})`,
         defaultName: `Remaining_Under_Collection_${date}.pdf`,
-        html: printHtml
+        landscape: true,
+        metaItems: [
+            { label: 'الفلتر المطبق', value: filterSummary },
+            { label: 'عدد الفواتير', value: filteredRows.length.toLocaleString('en-US') }
+        ],
+        cards: [
+            { label: 'عدد الفواتير', value: `${filteredRows.length.toLocaleString('en-US')} فاتورة`, icon: 'fa-file-invoice', tone: 'balance' },
+            { label: 'إجمالي صافي الفواتير', value: `${exporter.formatMoney(sumNet)} $`, icon: 'fa-coins', tone: 'receipt' },
+            { label: 'إجمالي المحصل', value: `${exporter.formatMoney(sumPaid)} $`, icon: 'fa-hand-holding-dollar', tone: 'sales' },
+            { label: 'إجمالي المتبقي', value: `${exporter.formatMoney(sumRemaining)} $`, icon: 'fa-hourglass-half', tone: 'payment' }
+        ],
+        columns: [
+            { header: 'م', cellClass: 'idx-cell', render: (_row, idx) => String(idx + 1) },
+            { header: 'التسلسل', render: (row) => `<span class="doc-pill">${escapeHtml(row.document_number || '—')}</span>` },
+            { header: 'التاريخ', cellClass: 'date-cell', render: (row) => escapeHtml(row.record_date || '') },
+            { header: 'رقم الفاتورة', render: (row) => `<span class="doc-pill">${escapeHtml(row.invoice_number || '—')}</span>` },
+            { header: 'البيان', cellClass: 'text-cell', render: (row) => escapeHtml(row.statement || '—') },
+            { header: 'صافي الفاتورة', cellClass: 'amount', render: (row) => `${exporter.formatMoney(row._netUsd)} $` },
+            { header: 'المحصل', cellClass: 'amount debit', render: (row) => `${exporter.formatMoney(row._totalPaid)} $` },
+            { header: 'المتبقي', cellClass: 'amount credit', render: (row) => `${exporter.formatMoney(row._remainingUsd)} $` },
+            {
+                header: 'نسبة المتبقي',
+                render: (row) => {
+                    const pct = row._remainingPercent;
+                    const pctText = `${pct.toFixed(pct % 1 === 0 ? 0 : 2)}%`;
+                    const tone = pct >= 99.99 ? 'tone-payment' : (pct >= 30 ? 'tone-purchase' : 'tone-sales');
+                    return `<span class="type-pill ${tone}">${pctText}</span>`;
+                }
+            }
+        ],
+        rows: filteredRows,
+        totalsRow: [
+            { text: 'الإجمالي النهائي', colspan: 5 },
+            { text: `${exporter.formatMoney(sumNet)} $` },
+            { text: `${exporter.formatMoney(sumPaid)} $`, cls: 'debit' },
+            { text: `${exporter.formatMoney(sumRemaining)} $`, cls: 'credit' },
+            { text: `${totalPct}%`, cls: 'closing' }
+        ],
+        closingItems: [
+            { label: 'إجمالي المتبقي', value: `${exporter.formatMoney(sumRemaining)} $`, icon: 'fa-hourglass-half', cls: 'bal-negative' },
+            { label: 'نسبة المتبقي الكلية', value: `${totalPct}%`, icon: 'fa-percent', cls: 'bal-negative' }
+        ],
+        savePdf: (payload) => window.electronAPI.saveUnderCollectionPdf(payload),
+        notify: showMessage
     });
-    if (result && result.success) {
-        showMessage('تم حفظ ملف PDF للنتيجة المحددة بنجاح', 'success');
-    } else if (result && !result.canceled) {
-        showMessage(result.error || 'تعذر حفظ ملف PDF', 'error');
+}
+
+const bankRemainingModalFilter = {
+    currency: 'all',
+    search: ''
+};
+
+function getBankRemainingRowsList() {
+    const source = Array.isArray(state.bankRemainingRows) && state.bankRemainingRows.length
+        ? state.bankRemainingRows
+        : (Array.isArray(state.rows) ? state.rows : []).filter((r) => (Number(r?.bank_remaining_usd) || 0) > 0.005);
+
+    return source.map((row) => {
+        const netUsd = row.net_usd !== undefined && row.net_usd !== null && (Number(row.net_usd) > 0 || (Number(row.discount_usd) || 0) > 0)
+            ? Number(row.net_usd)
+            : Math.max(0, roundMoney((Number(row.total_usd) || 0) - (Number(row.discount_usd) || 0)));
+        return {
+            ...row,
+            _netUsd: netUsd,
+            _totalPaid: Math.max(0, Number(row.total_paid) || 0),
+            _bankUsd: Math.max(0, Number(row.bank_remaining_usd) || 0),
+            _bankUsdRaw: Math.max(0, Number(row.bank_remaining_usd_raw) || 0),
+            _bankEgp: Math.max(0, Number(row.bank_remaining_egp) || 0),
+            _remainingUsd: Math.max(0, Number(row.remaining_usd) || 0)
+        };
+    });
+}
+
+function getFilteredBankRemainingRows(allRows) {
+    const query = String(bankRemainingModalFilter.search || '').trim().toLowerCase();
+    return allRows.filter((row) => {
+        if (bankRemainingModalFilter.currency === 'usd' && row._bankUsdRaw <= 0) {
+            return false;
+        }
+        if (bankRemainingModalFilter.currency === 'egp' && row._bankEgp <= 0) {
+            return false;
+        }
+        if (query) {
+            const haystack = `${row.document_number || ''} ${row.invoice_number || ''} ${row.statement || ''}`.toLowerCase();
+            if (!haystack.includes(query)) return false;
+        }
+        return true;
+    });
+}
+
+function renderBankRemainingDetailsModalBody() {
+    const contentEl = document.getElementById('bankRemainingDetailsContent');
+    if (!contentEl) return;
+
+    const allRows = getBankRemainingRowsList();
+    const filteredRows = getFilteredBankRemainingRows(allRows);
+
+    let sumNet = 0;
+    let sumPaid = 0;
+    let sumBankUsd = 0;
+    let sumBankUsdRaw = 0;
+    let sumBankEgp = 0;
+    let sumRemaining = 0;
+
+    filteredRows.forEach((row) => {
+        sumNet += row._netUsd;
+        sumPaid += row._totalPaid;
+        sumBankUsd += row._bankUsd;
+        sumBankUsdRaw += row._bankUsdRaw;
+        sumBankEgp += row._bankEgp;
+        sumRemaining += row._remainingUsd;
+    });
+
+    const summaryHtml = `
+        <div class="discount-summary-grid">
+            <div class="discount-summary-box">
+                <span class="discount-summary-label"><i class="fas fa-file-invoice"></i> عدد الفواتير بالبنك</span>
+                <strong class="discount-summary-val">${filteredRows.length.toLocaleString('en-US')} فاتورة</strong>
+            </div>
+            <div class="discount-summary-box">
+                <span class="discount-summary-label"><i class="fas fa-dollar-sign"></i> المتبقي بالبنك (دولار)</span>
+                <strong class="discount-summary-val">${formatMoney(sumBankUsdRaw)} $</strong>
+            </div>
+            <div class="discount-summary-box">
+                <span class="discount-summary-label"><i class="fas fa-coins"></i> المتبقي بالبنك (جنيه)</span>
+                <strong class="discount-summary-val">${formatMoney(sumBankEgp)} ج.م</strong>
+            </div>
+            <div class="discount-summary-box is-net">
+                <span class="discount-summary-label"><i class="fas fa-university"></i> إجمالي المعادل بالبنك ($)</span>
+                <strong class="discount-summary-val">${formatMoney(sumBankUsd)} $</strong>
+            </div>
+        </div>
+    `;
+
+    const filterBarHtml = `
+        <div class="rem-filter-bar" style="margin-bottom: 14px;">
+            <div class="rem-filter-group">
+                <span class="rem-filter-title"><i class="fas fa-filter"></i> تصفية حسب العملة:</span>
+                <div class="rem-filter-chips">
+                    <button type="button" class="rem-filter-chip ${bankRemainingModalFilter.currency === 'all' ? 'active' : ''}" data-bank-curr="all">
+                        <span>الكل</span>
+                        <span class="rem-chip-count">${allRows.length}</span>
+                    </button>
+                    <button type="button" class="rem-filter-chip ${bankRemainingModalFilter.currency === 'usd' ? 'active' : ''}" data-bank-curr="usd">
+                        <span>دولار ($)</span>
+                        <span class="rem-chip-count">${allRows.filter((r) => r._bankUsdRaw > 0).length}</span>
+                    </button>
+                    <button type="button" class="rem-filter-chip ${bankRemainingModalFilter.currency === 'egp' ? 'active' : ''}" data-bank-curr="egp">
+                        <span>جنيه (ج.م)</span>
+                        <span class="rem-chip-count">${allRows.filter((r) => r._bankEgp > 0).length}</span>
+                    </button>
+                </div>
+            </div>
+            <div class="rem-filter-controls">
+                <div class="rem-search-box" style="min-width: 240px;">
+                    <i class="fas fa-search"></i>
+                    <input type="text" id="bankRemSearchInput" value="${escapeHtml(bankRemainingModalFilter.search)}" placeholder="بحث بالتسلسل أو رقم الفاتورة أو البيان...">
+                </div>
+            </div>
+        </div>
+    `;
+
+    if (!filteredRows.length) {
+        contentEl.innerHTML = `
+            ${summaryHtml}
+            ${filterBarHtml}
+            <div class="discount-empty-state">
+                <i class="fas fa-university" style="color: #7c3aed;"></i>
+                <p>${allRows.length ? 'لا توجد فواتير مطابقة لخيارات البحث الحالية' : 'لا توجد فواتير لها مبالغ متبقية في حساب البنك حالياً'}</p>
+            </div>
+        `;
+    } else {
+        const rowsHtml = filteredRows.map((row, idx) => {
+            const isFullyCovered = row._remainingUsd <= 0.005;
+            const bankParts = [];
+            if (row._bankUsdRaw > 0) bankParts.push(`<span class="bank-table-badge">${formatMoney(row._bankUsdRaw)} $</span>`);
+            if (row._bankEgp > 0) bankParts.push(`<span class="bank-table-badge">${formatMoney(row._bankEgp)} ج.م</span>`);
+            const statusHtml = isFullyCovered
+                ? `<span class="discount-row-status is-paid"><i class="fas fa-check-circle"></i> مكتملة التحصيل</span>`
+                : `<span class="discount-row-status is-remaining"><i class="fas fa-clock"></i> متبقي: ${formatMoney(row._remainingUsd)} $</span>`;
+
+            return `
+                <tr>
+                    <td><span class="discount-doc-pill">${escapeHtml(row.document_number || idx + 1)}</span></td>
+                    <td>${escapeHtml(row.record_date || '')}</td>
+                    <td><strong class="discount-inv-num">${escapeHtml(row.invoice_number || '')}</strong></td>
+                    <td class="statement-cell">${escapeHtml(row.statement || '')}</td>
+                    <td>${formatMoney(row._netUsd)} $</td>
+                    <td style="color:#059669;font-weight:700;">${formatMoney(row._totalPaid)} $</td>
+                    <td>${bankParts.join(' ') || '—'}</td>
+                    <td style="color:#6d28d9;font-weight:800;">${formatMoney(row._bankUsd)} $</td>
+                    <td style="color:${isFullyCovered ? '#059669' : '#d97706'};font-weight:800;">${formatMoney(row._remainingUsd)} $</td>
+                    <td>${statusHtml}</td>
+                </tr>
+            `;
+        }).join('');
+
+        contentEl.innerHTML = `
+            ${summaryHtml}
+            ${filterBarHtml}
+            <div class="discount-table-wrap">
+                <table class="petty-table discount-details-table">
+                    <thead>
+                        <tr>
+                            <th>التسلسل</th>
+                            <th>التاريخ</th>
+                            <th>رقم الفاتورة</th>
+                            <th>البيان</th>
+                            <th>صافي الفاتورة ($)</th>
+                            <th>المسحوب بإيرادات التصدير ($)</th>
+                            <th>المتبقي بالبنك (بالعملة)</th>
+                            <th>المعادل بالبنك ($)</th>
+                            <th>المتبقي على العميل ($)</th>
+                            <th>الحالة</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        ${rowsHtml}
+                    </tbody>
+                    <tfoot>
+                        <tr>
+                            <td colspan="4">الإجمالي (${filteredRows.length} فاتورة)</td>
+                            <td>${formatMoney(sumNet)} $</td>
+                            <td style="color:#059669;">${formatMoney(sumPaid)} $</td>
+                            <td>-</td>
+                            <td style="color:#6d28d9;">${formatMoney(sumBankUsd)} $</td>
+                            <td>${formatMoney(sumRemaining)} $</td>
+                            <td>-</td>
+                        </tr>
+                    </tfoot>
+                </table>
+            </div>
+        `;
     }
+
+    contentEl.querySelectorAll('[data-bank-curr]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+            bankRemainingModalFilter.currency = btn.getAttribute('data-bank-curr') || 'all';
+            renderBankRemainingDetailsModalBody();
+        });
+    });
+
+    const searchInput = document.getElementById('bankRemSearchInput');
+    searchInput?.addEventListener('input', (e) => {
+        bankRemainingModalFilter.search = e.target.value;
+        renderBankRemainingDetailsModalBody();
+        const nextEl = document.getElementById('bankRemSearchInput');
+        if (nextEl) {
+            nextEl.focus();
+            nextEl.selectionStart = nextEl.selectionEnd = nextEl.value.length;
+        }
+    });
+}
+
+function openBankRemainingDetailsModal() {
+    const modalEl = document.getElementById('bankRemainingDetailsModal');
+    if (!modalEl) return;
+    renderBankRemainingDetailsModalBody();
+    modalEl.classList.remove('hidden');
+}
+
+function closeBankRemainingDetailsModal() {
+    document.getElementById('bankRemainingDetailsModal')?.classList.add('hidden');
+}
+
+async function exportBankRemainingDetailsPdf() {
+    const exporter = window.tablePdfExport;
+    if (!exporter?.exportTablePdf) {
+        showMessage('تعذر تحميل وحدة تصدير PDF', 'error');
+        return;
+    }
+
+    const allRows = getBankRemainingRowsList();
+    const filteredRows = getFilteredBankRemainingRows(allRows);
+    if (!filteredRows.length) {
+        showMessage('لا توجد نتائج حالية لتصديرها PDF', 'info');
+        return;
+    }
+
+    let sumNet = 0;
+    let sumPaid = 0;
+    let sumBankUsd = 0;
+    let sumBankUsdRaw = 0;
+    let sumBankEgp = 0;
+    let sumRemaining = 0;
+
+    filteredRows.forEach((row) => {
+        sumNet += row._netUsd;
+        sumPaid += row._totalPaid;
+        sumBankUsd += row._bankUsd;
+        sumBankUsdRaw += row._bankUsdRaw;
+        sumBankEgp += row._bankEgp;
+        sumRemaining += row._remainingUsd;
+    });
+
+    const currLabels = { all: 'الكل', usd: 'دولار ($)', egp: 'جنيه (ج.م)' };
+    const filterParts = [`العملة: ${currLabels[bankRemainingModalFilter.currency] || 'الكل'}`];
+    if (bankRemainingModalFilter.search) {
+        filterParts.push(`بحث: "${bankRemainingModalFilter.search}"`);
+    }
+
+    await exporter.exportTablePdf({
+        title: 'كشف الفواتير الموجودة في حساب الشركة بالبنك',
+        sectionTitle: `فواتير حساب البنك (${filteredRows.length.toLocaleString('en-US')})`,
+        defaultName: `المتبقي_في_البنك_تحت_التحصيل_${today()}.pdf`,
+        landscape: true,
+        metaItems: [
+            { label: 'التصفية', value: filterParts.join(' | ') },
+            { label: 'عدد الفواتير', value: filteredRows.length.toLocaleString('en-US') }
+        ],
+        cards: [
+            { label: 'عدد الفواتير', value: `${filteredRows.length.toLocaleString('en-US')} فاتورة`, icon: 'fa-file-invoice', tone: 'balance' },
+            { label: 'بالبنك (دولار $)', value: `${formatMoney(sumBankUsdRaw)} $`, icon: 'fa-dollar-sign', tone: 'receipt' },
+            { label: 'بالبنك (جنيه ج.م)', value: `${formatMoney(sumBankEgp)} ج.م`, icon: 'fa-coins', tone: 'purchase' },
+            { label: 'إجمالي المعادل بالبنك ($)', value: `${formatMoney(sumBankUsd)} $`, icon: 'fa-university', tone: 'sales' }
+        ],
+        columns: [
+            { header: 'م', cellClass: 'idx-cell', render: (_row, idx) => String(idx + 1) },
+            { header: 'التسلسل', render: (row) => `<span class="doc-pill">${escapeHtml(row.document_number || '—')}</span>` },
+            { header: 'التاريخ', cellClass: 'date-cell', render: (row) => escapeHtml(row.record_date || '') },
+            { header: 'رقم الفاتورة', render: (row) => `<span class="doc-pill">${escapeHtml(row.invoice_number || '—')}</span>` },
+            { header: 'البيان', cellClass: 'text-cell', render: (row) => escapeHtml(row.statement || '—') },
+            { header: 'صافي الفاتورة ($)', cellClass: 'amount', render: (row) => `${formatMoney(row._netUsd)} $` },
+            { header: 'المسحوب ($)', cellClass: 'amount debit', render: (row) => `${formatMoney(row._totalPaid)} $` },
+            {
+                header: 'في البنك (دولار / جنيه)',
+                cellClass: 'amount',
+                render: (row) => {
+                    const parts = [];
+                    if (row._bankUsdRaw > 0) parts.push(`${formatMoney(row._bankUsdRaw)} $`);
+                    if (row._bankEgp > 0) parts.push(`${formatMoney(row._bankEgp)} ج.م`);
+                    return parts.join(' + ') || '—';
+                }
+            },
+            { header: 'المعادل بالبنك ($)', cellClass: 'amount', render: (row) => `<b>${formatMoney(row._bankUsd)} $</b>` },
+            { header: 'المتبقي على العميل ($)', cellClass: 'amount credit', render: (row) => `${formatMoney(row._remainingUsd)} $` },
+            {
+                header: 'الحالة',
+                render: (row) => row._remainingUsd <= 0.005
+                    ? '<span class="type-pill tone-sales">مكتملة التحصيل</span>'
+                    : '<span class="type-pill tone-purchase">متبقي جزئي</span>'
+            }
+        ],
+        rows: filteredRows,
+        totalsRow: [
+            { text: 'الإجمالي النهائي', colspan: 5 },
+            { text: `${formatMoney(sumNet)} $` },
+            { text: `${formatMoney(sumPaid)} $`, cls: 'debit' },
+            { text: sumBankEgp > 0 ? `${formatMoney(sumBankUsdRaw)} $ + ${formatMoney(sumBankEgp)} ج.م` : `${formatMoney(sumBankUsdRaw)} $` },
+            { text: `${formatMoney(sumBankUsd)} $`, cls: 'closing' },
+            { text: `${formatMoney(sumRemaining)} $`, cls: 'credit' },
+            { text: '' }
+        ],
+        closingItems: [
+            { label: 'إجمالي المعادل بالبنك ($)', value: `${formatMoney(sumBankUsd)} $`, icon: 'fa-university', cls: 'bal-positive' },
+            { label: 'إجمالي المتبقي على العملاء ($)', value: `${formatMoney(sumRemaining)} $`, icon: 'fa-clock', cls: 'bal-negative' }
+        ],
+        savePdf: (payload) => window.electronAPI.saveUnderCollectionPdf(payload),
+        notify: showMessage
+    });
 }
 
 async function refreshDocumentNumber() {
@@ -2246,6 +2408,7 @@ async function loadRecords() {
 
     state.rows = Array.isArray(result.rows) ? result.rows : [];
     state.discountedRows = Array.isArray(result.discountedRows) ? result.discountedRows : [];
+    state.bankRemainingRows = Array.isArray(result.bankRemainingRows) ? result.bankRemainingRows : [];
     state.remainingRows = Array.isArray(result.remainingRows) ? result.remainingRows : [];
     state.customItemNames = Array.isArray(result.customItemNames) ? result.customItemNames : state.customItemNames;
     state.existingInvoiceEntries = Array.isArray(result.existingInvoiceEntries) ? result.existingInvoiceEntries : state.existingInvoiceEntries;
@@ -2259,6 +2422,10 @@ async function loadRecords() {
     state.totalRemaining = Number(result.totalRemaining) || 0;
     state.totalDiscount = Number(result.totalDiscount) || 0;
     state.discountedCount = Number(result.discountedCount) || 0;
+    state.totalBankRemainingUsd = Number(result.totalBankRemainingUsd) || 0;
+    state.totalBankRemainingUsdRaw = Number(result.totalBankRemainingUsdRaw) || 0;
+    state.totalBankRemainingEgp = Number(result.totalBankRemainingEgp) || 0;
+    state.bankRemainingCount = Number(result.bankRemainingCount) || 0;
     state.remainingCount = Number(result.remainingCount) || 0;
     state.totalCount = Number(result.total) || 0;
     renderRows();
@@ -2270,6 +2437,8 @@ function renderSummary() {
     const totalAmountEl = document.getElementById('underCollectionTotalAmount');
     const totalCollectedEl = document.getElementById('underCollectionTotalCollected');
     const totalRemainingEl = document.getElementById('underCollectionTotalRemaining');
+    const totalBankRemainingEl = document.getElementById('underCollectionTotalBankRemaining');
+    const bankRemainingNoteEl = document.getElementById('underCollectionBankRemainingNote');
     const totalDiscountEl = document.getElementById('underCollectionTotalDiscount');
     const discountNoteEl = document.getElementById('underCollectionDiscountNote');
     const totalCountEl = document.getElementById('underCollectionTotalCount');
@@ -2288,6 +2457,24 @@ function renderSummary() {
         totalRemainingEl.textContent = formatMoney(state.totalRemaining);
     }
 
+    if (totalBankRemainingEl) {
+        totalBankRemainingEl.textContent = formatMoney(state.totalBankRemainingUsd);
+    }
+
+    if (bankRemainingNoteEl) {
+        const bankCount = Number(state.bankRemainingCount) || getBankRemainingRowsList().length;
+        if (bankCount > 0) {
+            const egpTitle = state.totalBankRemainingEgp > 0
+                ? `${formatMoney(state.totalBankRemainingUsdRaw)} $ + ${formatMoney(state.totalBankRemainingEgp)} ج.م`
+                : `${formatMoney(state.totalBankRemainingUsd)} $`;
+            bankRemainingNoteEl.innerHTML = `<span class="stat-bank-badge" title="${escapeHtml(egpTitle)}"><i class="fas fa-eye"></i> ${bankCount.toLocaleString('en-US')} فاتورة • تفاصيل</span>`;
+            bankRemainingNoteEl.style.display = 'block';
+        } else {
+            bankRemainingNoteEl.innerHTML = `<span class="stat-bank-badge is-empty"><i class="fas fa-info-circle"></i> لا توجد مبالغ</span>`;
+            bankRemainingNoteEl.style.display = 'block';
+        }
+    }
+
     if (totalDiscountEl) {
         totalDiscountEl.textContent = formatMoney(state.totalDiscount);
     }
@@ -2295,10 +2482,10 @@ function renderSummary() {
     if (discountNoteEl) {
         const count = Number(state.discountedCount) || getDiscountedRowsList().length;
         if (count > 0) {
-            discountNoteEl.innerHTML = `<span class="stat-discount-badge"><i class="fas fa-eye"></i> ${count.toLocaleString('en-US')} فاتورة مخصومة — اضغط للتفاصيل</span>`;
+            discountNoteEl.innerHTML = `<span class="stat-discount-badge"><i class="fas fa-eye"></i> ${count.toLocaleString('en-US')} فاتورة • تفاصيل</span>`;
             discountNoteEl.style.display = 'block';
         } else {
-            discountNoteEl.innerHTML = `<span class="stat-discount-badge is-empty"><i class="fas fa-info-circle"></i> لا توجد فواتير مخصومة</span>`;
+            discountNoteEl.innerHTML = `<span class="stat-discount-badge is-empty"><i class="fas fa-info-circle"></i> لا توجد فواتير</span>`;
             discountNoteEl.style.display = 'block';
         }
     }
@@ -2311,16 +2498,16 @@ function renderSummary() {
     if (remainingNoteEl) {
         const remCount = Number(state.remainingCount) || getRemainingRowsList().length;
         if (remCount > 0) {
-            remainingNoteEl.innerHTML = `<span class="stat-remaining-badge"><i class="fas fa-eye"></i> ${remCount.toLocaleString('en-US')} فاتورة متبقية — اضغط للتفاصيل</span>`;
+            remainingNoteEl.innerHTML = `<span class="stat-remaining-badge"><i class="fas fa-eye"></i> ${remCount.toLocaleString('en-US')} فاتورة • تفاصيل</span>`;
             remainingNoteEl.style.display = 'block';
         } else {
-            remainingNoteEl.innerHTML = `<span class="stat-remaining-badge is-empty"><i class="fas fa-check-circle"></i> لا توجد فواتير متبقية</span>`;
+            remainingNoteEl.innerHTML = `<span class="stat-remaining-badge is-empty"><i class="fas fa-check-circle"></i> مكتملة</span>`;
             remainingNoteEl.style.display = 'block';
         }
     }
 
     if (state.totalSurplus > 0) {
-        const badgeHtml = `<span class="stat-surplus-badge"><i class="fas fa-plus-circle"></i> شامل زيادة: +${formatMoney(state.totalSurplus)} $</span>`;
+        const badgeHtml = `<span class="stat-surplus-badge"><i class="fas fa-plus-circle"></i> +${formatMoney(state.totalSurplus)} $ زيادة</span>`;
         if (totalSurplusNoteEl) {
             totalSurplusNoteEl.innerHTML = badgeHtml;
             totalSurplusNoteEl.style.display = 'block';
@@ -2369,7 +2556,8 @@ function renderRows() {
 
     const startIndex = (state.page - 1) * state.pageSize;
     body.innerHTML = state.rows.map((row, index) => {
-        const isFullyPaid = ((Number(row.is_collected) === 1) || (Number(row.total_paid) || 0) > 0) && (Number(row.remaining_usd) || 0) <= 0;
+        const hasBankRemaining = (Number(row.bank_remaining_usd) || 0) > 0;
+        const isFullyPaid = ((Number(row.is_collected) === 1) || (Number(row.total_paid) || 0) > 0 || hasBankRemaining) && (Number(row.remaining_usd) || 0) <= 0;
         const baseNetUsd = row.net_usd !== undefined && row.net_usd !== null && (Number(row.net_usd) > 0 || Number(row.discount_usd) > 0)
             ? Number(row.net_usd)
             : (Number(row.total_usd) || 0);
@@ -2379,6 +2567,17 @@ function renderRows() {
         const dupTotalCount = invKey ? Math.max(Number(row.duplicate_count) || 0, localInvoiceCounts.get(invKey) || 0) : 0;
         const isDuplicateInvoice = dupTotalCount > 1 && duplicateGroupIndexMap.has(invKey);
         const dupGroupIdx = isDuplicateInvoice ? duplicateGroupIndexMap.get(invKey) : 0;
+        let bankBadgeHtml = '';
+        if (hasBankRemaining) {
+            const rawUsd = Number(row.bank_remaining_usd_raw) || 0;
+            const rawEgp = Number(row.bank_remaining_egp) || 0;
+            const bankLabel = rawEgp > 0 && rawUsd > 0
+                ? `في البنك: ${formatMoney(rawUsd)} $ + ${formatMoney(rawEgp)} ج.م`
+                : (rawEgp > 0
+                    ? `في البنك: ${formatMoney(rawEgp)} ج.م (≈ ${formatMoney(row.bank_remaining_usd)} $)`
+                    : `في البنك: ${formatMoney(row.bank_remaining_usd)} $`);
+            bankBadgeHtml = `<span class="bank-table-badge"><i class="fas fa-university"></i> ${bankLabel}</span>`;
+        }
         return `
         <tr class="${isDuplicateInvoice ? `dup-invoice-row dup-invoice-group-${dupGroupIdx}` : ''}">
             <td>${escapeHtml(row.document_number || startIndex + index + 1)}</td>
@@ -2392,6 +2591,7 @@ function renderRows() {
                     <strong>${formatMoney(displayTotalUsd)} $</strong>
                     ${surplusUsd > 0 ? `<span class="surplus-badge"><i class="fas fa-plus-circle"></i> زيادة: +${formatMoney(surplusUsd)} $ (الأصل: ${formatMoney(baseNetUsd)} $)</span>` : ''}
                     ${Number(row.discount_usd) > 0 ? `<span class="discount-badge"><i class="fas fa-tag"></i> خصم: ${formatMoney(row.discount_usd)} $</span>` : ''}
+                    ${bankBadgeHtml}
                     ${formatRemainingText(row) ? `<span>${escapeHtml(formatRemainingText(row))}</span>` : ''}
                 </div>
             </td>
@@ -2647,39 +2847,124 @@ async function saveRecord(event) {
 }
 
 async function exportPdf() {
-    const filters = getFilters();
-    const startDate = filters.startDate;
-    const endDate = filters.endDate;
-    const currentRows = state.rows.slice();
-    document.getElementById('printRange').textContent = startDate || endDate
-        ? `الفترة: ${startDate || 'البداية'} إلى ${endDate || 'اليوم'}`
-        : '';
+    const exporter = window.tablePdfExport;
+    if (!exporter?.exportTablePdf) {
+        showMessage('تعذر تحميل وحدة تصدير PDF', 'error');
+        return;
+    }
 
+    const filters = getFilters();
     const exportResult = await window.electronAPI.getUnderCollectionRecords({
         ...filters,
         page: 1,
         pageSize: 100000
     });
 
-    if (exportResult && exportResult.success) {
-        state.rows = Array.isArray(exportResult.rows) ? exportResult.rows : [];
-        renderRows();
+    if (!exportResult || !exportResult.success) {
+        showMessage((exportResult && exportResult.error) || 'تعذر تحميل البيانات للتصدير', 'error');
+        return;
     }
 
-    document.body.classList.add('petty-pdf-mode');
-    await new Promise((resolve) => requestAnimationFrame(resolve));
+    const rows = Array.isArray(exportResult.rows) ? exportResult.rows : [];
+    const totalAmount = Number(exportResult.totalAmount) || 0;
+    const totalCollected = Number(exportResult.totalCollected) || 0;
+    const totalRemaining = Number(exportResult.totalRemaining) || 0;
+    const totalDiscount = Number(exportResult.totalDiscount) || 0;
+    const totalBankUsd = Number(exportResult.totalBankRemainingUsd) || 0;
+    const totalCount = Number(exportResult.total) || rows.length;
 
-    try {
-        const date = today();
-        const result = await window.electronAPI.saveUnderCollectionPdf({ defaultName: `Under_Collection_${date}.pdf` });
-        if (result && result.success) {
-            showMessage('تم حفظ ملف PDF بنجاح', 'success');
-        } else if (result && !result.canceled) {
-            showMessage(result.error || 'تعذر حفظ ملف PDF', 'error');
-        }
-    } finally {
-        document.body.classList.remove('petty-pdf-mode');
-        state.rows = currentRows;
-        renderRows();
-    }
+    const metaItems = [
+        { label: 'الفترة', value: exporter.buildPeriodText(filters.startDate, filters.endDate) }
+    ];
+    if (filters.invoiceNumber) metaItems.push({ label: 'رقم الفاتورة', value: filters.invoiceNumber });
+    if (filters.statement) metaItems.push({ label: 'البيان', value: filters.statement });
+
+    await exporter.exportTablePdf({
+        title: 'كشف تحت التحصيل',
+        sectionTitle: 'كشف تحت التحصيل',
+        defaultName: `كشف_تحت_التحصيل_${today()}.pdf`,
+        landscape: true,
+        metaItems,
+        cards: [
+            { label: 'إجمالي الفواتير ($)', value: `${formatMoney(totalAmount)} $`, icon: 'fa-dollar-sign', tone: 'balance' },
+            { label: 'إجمالي المحصل ($)', value: `${formatMoney(totalCollected)} $`, icon: 'fa-check-double', tone: 'sales' },
+            { label: 'إجمالي المتبقي ($)', value: `${formatMoney(totalRemaining)} $`, icon: 'fa-clock', tone: 'purchase' },
+            { label: 'المتبقي في البنك ($)', value: `${formatMoney(totalBankUsd)} $`, icon: 'fa-university', tone: 'receipt' },
+            { label: 'إجمالي الخصم ($)', value: `${formatMoney(totalDiscount)} $`, icon: 'fa-tags', tone: 'payment' }
+        ],
+        columns: [
+            { header: '#', cellClass: 'idx-cell', render: (_row, idx) => String(idx + 1) },
+            { header: 'التسلسل', render: (row) => `<span class="doc-pill">${escapeHtml(row.document_number || '—')}</span>` },
+            { header: 'التاريخ', cellClass: 'date-cell', render: (row) => escapeHtml(row.record_date || '') },
+            { header: 'نوع الحاوية', render: (row) => escapeHtml(getContainerText(row)) },
+            { header: 'البيان', cellClass: 'text-cell', render: (row) => escapeHtml(row.statement || '—') },
+            {
+                header: 'رقم الفاتورة',
+                render: (row) => {
+                    const nums = parseInvoiceNumbers(row.invoice_number);
+                    if (!nums.length) return escapeHtml(row.invoice_number || '—');
+                    return nums.map((n) => `<span class="doc-pill">${escapeHtml(n)}</span>`).join(' ');
+                }
+            },
+            {
+                header: 'عدد الأطنان × السعر',
+                render: (row) => {
+                    let items = null;
+                    if (row.items_json) {
+                        try { items = JSON.parse(row.items_json); } catch (_) {}
+                    }
+                    if (Array.isArray(items) && items.length > 1) {
+                        const names = items.map((it) => (it && (it.name || it.item_name)) || '').filter(Boolean);
+                        const sub = names.length ? `<div class="sub-note is-accent">${escapeHtml(names.join(' ، '))}</div>` : '';
+                        return `<div><b>${formatQuantity(row.tons_count)} طن</b> (${items.length} أصناف)${sub}</div>`;
+                    }
+                    const singleName = (Array.isArray(items) && items[0] && (items[0].name || items[0].item_name)) || '';
+                    const base = `<b>${formatQuantity(row.tons_count)} طن</b> × ${formatMoney(row.ton_price)} $`;
+                    return singleName ? `<div>${base}<div class="sub-note is-accent">${escapeHtml(singleName)}</div></div>` : base;
+                }
+            },
+            {
+                header: 'إجمالي الفاتورة ($)',
+                cellClass: 'amount',
+                render: (row) => {
+                    const baseNetUsd = row.net_usd !== undefined && row.net_usd !== null && (Number(row.net_usd) > 0 || Number(row.discount_usd) > 0)
+                        ? Number(row.net_usd)
+                        : (Number(row.total_usd) || 0);
+                    const surplusUsd = Number(row.surplus_usd) || 0;
+                    const displayTotalUsd = surplusUsd > 0 ? roundMoney(baseNetUsd + surplusUsd) : baseNetUsd;
+                    const notes = [];
+                    if (surplusUsd > 0) notes.push(`<div class="sub-note is-positive">زيادة: +${formatMoney(surplusUsd)} $</div>`);
+                    if (Number(row.discount_usd) > 0) notes.push(`<div class="sub-note is-warning">خصم: ${formatMoney(row.discount_usd)} $</div>`);
+                    if (Number(row.bank_remaining_usd) > 0) notes.push(`<div class="sub-note is-accent">في البنك: ${formatMoney(row.bank_remaining_usd)} $</div>`);
+                    const remText = formatRemainingText(row);
+                    if (remText) notes.push(`<div class="sub-note">${escapeHtml(remText)}</div>`);
+                    return `<div><b>${formatMoney(displayTotalUsd)} $</b>${notes.join('')}</div>`;
+                }
+            },
+            {
+                header: 'الحالة',
+                render: (row) => {
+                    const hasBank = (Number(row.bank_remaining_usd) || 0) > 0;
+                    const isFullyPaid = ((Number(row.is_collected) === 1) || (Number(row.total_paid) || 0) > 0 || hasBank) && (Number(row.remaining_usd) || 0) <= 0;
+                    if (isFullyPaid) return '<span class="type-pill tone-sales"><i class="fas fa-check-circle"></i> تم التحصيل</span>';
+                    if ((Number(row.total_paid) || 0) > 0 || hasBank) return '<span class="type-pill tone-receipt"><i class="fas fa-clock"></i> تحصيل جزئي</span>';
+                    return '<span class="type-pill tone-purchase"><i class="fas fa-hourglass-half"></i> تحت التحصيل</span>';
+                }
+            }
+        ],
+        rows,
+        emptyText: 'لا توجد سجلات تحت التحصيل',
+        totalsRow: [
+            { text: `الإجماليات (${totalCount.toLocaleString('en-US')} سجل)`, colspan: 7 },
+            { text: `${formatMoney(totalAmount)} $`, cls: 'closing' },
+            { text: `محصل: ${formatMoney(totalCollected)} $`, cls: 'debit' }
+        ],
+        closingItems: [
+            { label: 'إجمالي الفواتير ($)', value: `${formatMoney(totalAmount)} $`, icon: 'fa-dollar-sign', cls: 'bal-balance' },
+            { label: 'إجمالي المحصل ($)', value: `${formatMoney(totalCollected)} $`, icon: 'fa-check-double', cls: 'bal-positive' },
+            { label: 'إجمالي المتبقي ($)', value: `${formatMoney(totalRemaining)} $`, icon: 'fa-clock', cls: 'bal-negative' }
+        ],
+        savePdf: (payload) => window.electronAPI.saveUnderCollectionPdf(payload),
+        notify: showMessage
+    });
 }

@@ -527,9 +527,11 @@ function initializeElements() {
     const closeBtn = document.getElementById('voucherModalCloseBtn');
     const closeBtnFooter = document.getElementById('voucherModalCloseBtnFooter');
     const printBtn = document.getElementById('voucherModalPrintBtn');
+    const exportVoucherPdfBtn = document.getElementById('voucherModalExportPdfBtn');
     if (closeBtn) closeBtn.addEventListener('click', closeVoucherModal);
     if (closeBtnFooter) closeBtnFooter.addEventListener('click', closeVoucherModal);
     if (printBtn) printBtn.addEventListener('click', printVoucherFromModal);
+    if (exportVoucherPdfBtn) exportVoucherPdfBtn.addEventListener('click', exportVoucherPdfFromModal);
 
     if (voucherModalEl) {
         voucherModalEl.addEventListener('click', (event) => {

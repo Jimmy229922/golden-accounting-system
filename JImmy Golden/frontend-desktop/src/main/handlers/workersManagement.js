@@ -1,5 +1,6 @@
 const { ipcMain } = require('electron');
 const { db } = require('../db');
+const { exportHtmlToPdf } = require('./utils');
 
 const ATTENDANCE_DAYS = [
     'saturday',
@@ -162,6 +163,69 @@ function normalizeAdvancePayload(data = {}) {
         amount,
         notes: String(data.notes || '').trim()
     };
+}
+
+function shiftDateIntoTargetWeek(originalDateText, sourceWeekStart, targetWeekStart) {
+    const origParsed = parseIsoDate(originalDateText);
+    const srcParsed = parseIsoDate(sourceWeekStart);
+    const tgtParsed = parseIsoDate(targetWeekStart);
+    if (!tgtParsed) return targetWeekStart;
+    if (!origParsed || !srcParsed) return targetWeekStart;
+    const diffDays = Math.round((origParsed.date.getTime() - srcParsed.date.getTime()) / (24 * 60 * 60 * 1000));
+    const clampedDays = Math.min(6, Math.max(0, Number.isFinite(diffDays) ? diffDays : 0));
+    const shifted = new Date(tgtParsed.date.getTime());
+    shifted.setUTCDate(shifted.getUTCDate() + clampedDays);
+    return shifted.toISOString().slice(0, 10);
+}
+
+function getWeekTransferStats(weekStart) {
+    const attendanceStats = db.prepare(`
+        SELECT
+            COUNT(*) AS total_rows,
+            COALESCE(SUM(CASE
+                WHEN saturday_present = 1 OR sunday_present = 1 OR monday_present = 1
+                  OR tuesday_present = 1 OR wednesday_present = 1 OR thursday_present = 1 OR friday_present = 1
+                THEN 1 ELSE 0
+            END), 0) AS present_workers,
+            COALESCE(SUM(CASE WHEN petty_expense_id IS NOT NULL THEN 1 ELSE 0 END), 0) AS petty_count
+        FROM worker_weekly_attendance
+        WHERE week_start_date = ?
+    `).get(weekStart) || {};
+
+    const advancesStats = db.prepare(`
+        SELECT COUNT(*) AS count, COALESCE(SUM(amount), 0) AS total
+        FROM worker_advances
+        WHERE week_start_date = ?
+    `).get(weekStart) || {};
+
+    const deductionsStats = db.prepare(`
+        SELECT COUNT(*) AS count, COALESCE(SUM(deducted_amount), 0) AS total
+        FROM worker_advance_deductions
+        WHERE week_start_date = ?
+    `).get(weekStart) || {};
+
+    return {
+        week_start_date: weekStart,
+        week_end_date: getWeekEnd(weekStart),
+        attendance_rows: Number(attendanceStats.total_rows) || 0,
+        present_workers: Number(attendanceStats.present_workers) || 0,
+        petty_count: Number(attendanceStats.petty_count) || 0,
+        advances_count: Number(advancesStats.count) || 0,
+        advances_total: roundMoney(advancesStats.total),
+        deductions_count: Number(deductionsStats.count) || 0,
+        deductions_total: roundMoney(deductionsStats.total)
+    };
+}
+
+function removeLinkedPettyExpense(pettyExpenseId) {
+    if (!pettyExpenseId) return;
+    const existingExpense = db.prepare('SELECT id, treasury_transaction_id FROM petty_expenses WHERE id = ?').get(pettyExpenseId);
+    if (!existingExpense) return;
+    db.prepare('UPDATE petty_expenses SET treasury_transaction_id = NULL WHERE id = ?').run(existingExpense.id);
+    db.prepare('DELETE FROM petty_expenses WHERE id = ?').run(existingExpense.id);
+    if (existingExpense.treasury_transaction_id) {
+        db.prepare('DELETE FROM treasury_transactions WHERE id = ?').run(existingExpense.treasury_transaction_id);
+    }
 }
 
 function getWeekData(weekStart, includeArchived = false) {
@@ -806,6 +870,171 @@ function register() {
             });
 
             return { success: true, deducted_amount: deductedAmount };
+        } catch (error) {
+            return { success: false, error: error.message };
+        }
+    });
+
+    ipcMain.handle('get-workers-week-transfer-summary', (event, data = {}) => {
+        try {
+            const sourceWeek = normalizeWeekStart(data.source_week_start_date);
+            const targetWeek = normalizeWeekStart(data.target_week_start_date);
+            return {
+                success: true,
+                source: getWeekTransferStats(sourceWeek),
+                target: getWeekTransferStats(targetWeek)
+            };
+        } catch (error) {
+            return { success: false, error: error.message };
+        }
+    });
+
+    ipcMain.handle('move-workers-week-data', (event, data = {}) => {
+        try {
+            const sourceWeek = normalizeWeekStart(data.source_week_start_date);
+            const targetWeek = normalizeWeekStart(data.target_week_start_date);
+
+            if (sourceWeek === targetWeek) {
+                return { success: false, error: 'لا يمكن نقل بيانات الأسبوع إلى نفس الأسبوع' };
+            }
+
+            const targetWeekEnd = getWeekEnd(targetWeek);
+            const sourceStats = getWeekTransferStats(sourceWeek);
+            if (sourceStats.attendance_rows === 0 && sourceStats.advances_count === 0 && sourceStats.deductions_count === 0) {
+                return { success: false, error: 'الأسبوع المختار فارغ ولا توجد به بيانات لنقلها' };
+            }
+
+            const movedSummary = db.transaction(() => {
+                const targetPettyRows = db.prepare(`
+                    SELECT id, petty_expense_id
+                    FROM worker_weekly_attendance
+                    WHERE week_start_date = ? AND petty_expense_id IS NOT NULL
+                `).all(targetWeek);
+
+                for (const row of targetPettyRows) {
+                    db.prepare('UPDATE worker_weekly_attendance SET petty_expense_id = NULL WHERE id = ?').run(row.id);
+                    removeLinkedPettyExpense(row.petty_expense_id);
+                }
+
+                db.prepare('DELETE FROM worker_weekly_attendance WHERE week_start_date = ?').run(targetWeek);
+
+                const attResult = db.prepare(`
+                    UPDATE worker_weekly_attendance
+                    SET week_start_date = ?, updated_at = CURRENT_TIMESTAMP
+                    WHERE week_start_date = ?
+                `).run(targetWeek, sourceWeek);
+
+                const movedPettyRows = db.prepare(`
+                    SELECT a.petty_expense_id, w.name AS worker_name
+                    FROM worker_weekly_attendance a
+                    JOIN workers w ON w.id = a.worker_id
+                    WHERE a.week_start_date = ? AND a.petty_expense_id IS NOT NULL
+                `).all(targetWeek);
+
+                for (const row of movedPettyRows) {
+                    const expense = db.prepare('SELECT id, document_number, treasury_transaction_id FROM petty_expenses WHERE id = ?').get(row.petty_expense_id);
+                    if (expense) {
+                        db.prepare(`
+                            UPDATE petty_expenses
+                            SET expense_date = ?, notes = ?
+                            WHERE id = ?
+                        `).run(targetWeekEnd, `إدارة العمال: أسبوع من ${targetWeek} إلى ${targetWeekEnd}`, expense.id);
+
+                        if (expense.treasury_transaction_id) {
+                            db.prepare(`
+                                UPDATE treasury_transactions
+                                SET transaction_date = ?
+                                WHERE id = ?
+                            `).run(targetWeekEnd, expense.treasury_transaction_id);
+                        }
+                    }
+                }
+
+                const sourceDeductions = db.prepare(`
+                    SELECT id, worker_id, deducted_amount, notes
+                    FROM worker_advance_deductions
+                    WHERE week_start_date = ?
+                `).all(sourceWeek);
+
+                for (const ded of sourceDeductions) {
+                    const existingTargetDed = db.prepare(`
+                        SELECT id, deducted_amount, notes
+                        FROM worker_advance_deductions
+                        WHERE worker_id = ? AND week_start_date = ?
+                    `).get(ded.worker_id, targetWeek);
+
+                    if (existingTargetDed) {
+                        const mergedAmount = roundMoney((Number(existingTargetDed.deducted_amount) || 0) + (Number(ded.deducted_amount) || 0));
+                        const mergedNotes = [existingTargetDed.notes, ded.notes, `منقول من أسبوع ${sourceWeek}`]
+                            .map((s) => String(s || '').trim())
+                            .filter(Boolean)
+                            .join(' | ');
+                        db.prepare(`
+                            UPDATE worker_advance_deductions
+                            SET deducted_amount = ?, notes = ?, updated_at = CURRENT_TIMESTAMP
+                            WHERE id = ?
+                        `).run(mergedAmount, mergedNotes, existingTargetDed.id);
+                        db.prepare('DELETE FROM worker_advance_deductions WHERE id = ?').run(ded.id);
+                    } else {
+                        db.prepare(`
+                            UPDATE worker_advance_deductions
+                            SET week_start_date = ?, updated_at = CURRENT_TIMESTAMP
+                            WHERE id = ?
+                        `).run(targetWeek, ded.id);
+                    }
+                }
+
+                const sourceAdvances = db.prepare(`
+                    SELECT id, advance_date, notes
+                    FROM worker_advances
+                    WHERE week_start_date = ?
+                `).all(sourceWeek);
+
+                const transferTag = `منقول من أسبوع ${sourceWeek}`;
+                for (const adv of sourceAdvances) {
+                    const shiftedDate = shiftDateIntoTargetWeek(adv.advance_date, sourceWeek, targetWeek);
+                    const baseNote = String(adv.notes || '').trim();
+                    const detailTag = `${transferTag} (تاريخ أصلي: ${adv.advance_date})`;
+                    const nextNotes = baseNote.includes(transferTag)
+                        ? baseNote
+                        : (baseNote ? `${baseNote} — ${detailTag}` : detailTag);
+
+                    db.prepare(`
+                        UPDATE worker_advances
+                        SET week_start_date = ?,
+                            advance_date = ?,
+                            notes = ?,
+                            updated_at = CURRENT_TIMESTAMP
+                        WHERE id = ?
+                    `).run(targetWeek, shiftedDate, nextNotes, adv.id);
+                }
+
+                return {
+                    attendance_rows: attResult.changes || 0,
+                    deductions_rows: sourceDeductions.length,
+                    advances_rows: sourceAdvances.length,
+                    petty_rows: movedPettyRows.length
+                };
+            })();
+
+            return {
+                success: true,
+                source_week_start_date: sourceWeek,
+                target_week_start_date: targetWeek,
+                moved: movedSummary
+            };
+        } catch (error) {
+            return { success: false, error: error.message };
+        }
+    });
+
+    ipcMain.handle('save-workers-pdf', async (event, payload = {}) => {
+        try {
+            return await exportHtmlToPdf(event, payload, {
+                dialogTitle: 'حفظ كشف إدارة العمال PDF',
+                fallbackName: 'Workers_Weekly_Report',
+                landscape: payload.landscape !== undefined ? Boolean(payload.landscape) : true
+            });
         } catch (error) {
             return { success: false, error: error.message };
         }

@@ -2,6 +2,7 @@ const { app, BrowserWindow, dialog, ipcMain } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const { db } = require('../db');
+const { exportHtmlToPdf } = require('./utils');
 const { hasFeature } = require('../licenseService');
 
 const DEFAULT_PAGE_SIZE = 50;
@@ -454,6 +455,14 @@ function register() {
 
     registerGatedHandle('save-external-work-shipments-pdf', async (event, payload = {}) => {
         try {
+            if (typeof payload?.html === 'string' && payload.html.trim()) {
+                return await exportHtmlToPdf(event, payload, {
+                    dialogTitle: 'حفظ تقرير شغل خارجي - المشتريات PDF',
+                    fallbackName: 'External_Work_Shipments',
+                    landscape: payload.landscape !== undefined ? Boolean(payload.landscape) : true
+                });
+            }
+
             const win = BrowserWindow.fromWebContents(event.sender);
             if (!win) {
                 return { success: false, error: 'No active window found' };

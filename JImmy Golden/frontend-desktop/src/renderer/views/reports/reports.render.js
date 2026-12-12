@@ -229,6 +229,10 @@
                             <i class="fas fa-print"></i>
                             <span>${t('reports.printVoucher', 'طباعة السند')}</span>
                         </button>
+                        <button type="button" class="btn-pdf-export" id="voucherModalExportPdfBtn">
+                            <i class="fas fa-file-pdf"></i>
+                            <span>${t('reports.exportPdf', 'تصدير PDF')}</span>
+                        </button>
                         <button type="button" class="btn-secondary" id="voucherModalCloseBtnFooter">
                             ${t('reports.close', 'إغلاق')}
                         </button>
