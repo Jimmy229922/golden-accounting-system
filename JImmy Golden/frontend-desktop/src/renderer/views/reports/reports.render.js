@@ -169,6 +169,10 @@
                         <h3><i class="fas fa-list"></i> ${t('reports.tableTitle', 'سجل الفواتير')}</h3>
                         <div class="header-actions">
                             <span id="resultCount" class="result-count"></span>
+                            <button id="exportPdfBtn" type="button" class="btn-pdf-export">
+                                <i class="fas fa-file-pdf"></i>
+                                <span>${t('reports.exportPdf', 'تصدير PDF')}</span>
+                            </button>
                         </div>
                     </div>
 

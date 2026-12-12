@@ -526,6 +526,46 @@
     gap: 8px;
 }
 
+.header-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+
+.btn-pdf-export {
+    border: 1px solid rgba(37, 99, 235, 0.25);
+    border-radius: 10px;
+    padding: 8px 14px;
+    font-size: 0.88rem;
+    font-weight: 700;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    background: linear-gradient(135deg, #1e3a8a, #0284c7);
+    color: #fff;
+    box-shadow: 0 6px 14px rgba(30, 58, 138, 0.22);
+    transition: transform 0.15s ease, box-shadow 0.2s ease, filter 0.2s ease;
+}
+
+.btn-pdf-export:hover {
+    filter: brightness(1.06);
+    transform: translateY(-1px);
+}
+
+.btn-pdf-export:active {
+    transform: translateY(0);
+}
+
+.btn-pdf-export[disabled] {
+    opacity: 0.55;
+    cursor: not-allowed;
+    transform: none;
+    box-shadow: none;
+}
+
 .result-count {
     font-size: 0.86rem;
     color: var(--text-muted);

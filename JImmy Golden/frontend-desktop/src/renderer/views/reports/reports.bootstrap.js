@@ -4,6 +4,7 @@ let startDateInput;
 let endDateInput;
 let searchBtn;
 let resetBtn;
+let exportPdfBtn;
 let reportsTableBody;
 let reportsStatusEl;
 let heroResultCountEl;
@@ -410,6 +411,7 @@ function initializeElements() {
     endDateInput = document.getElementById('endDate');
     searchBtn = document.getElementById('searchBtn');
     resetBtn = document.getElementById('resetBtn');
+    exportPdfBtn = document.getElementById('exportPdfBtn');
     reportsTableBody = document.getElementById('reportsTableBody');
     reportsStatusEl = document.getElementById('reportsStatus');
     heroResultCountEl = document.getElementById('heroResultCount');
@@ -468,6 +470,10 @@ function initializeElements() {
             currentPage = 1;
             loadReports();
         });
+    }
+
+    if (exportPdfBtn) {
+        exportPdfBtn.addEventListener('click', handleExportPdf);
     }
 
     if (openPurchaseOpeningModalBtn) {
@@ -826,6 +832,57 @@ function handleTableAction(event) {
 
     if (action === 'delete') {
         deleteInvoice(id, type);
+    }
+}
+
+async function handleExportPdf() {
+    if (!window.generalReportsPdf || typeof window.generalReportsPdf.exportPdf !== 'function') {
+        if (window.showToast) window.showToast('تعذر تحميل وحدة تصدير PDF', 'error');
+        return;
+    }
+
+    const filters = {
+        type: typeFilter?.value || 'all',
+        customerId: customerFilter?.value || '',
+        customerName: customerFilter?.selectedIndex > 0
+            ? (customerFilter.options[customerFilter.selectedIndex]?.textContent || '').trim()
+            : '',
+        startDate: startDateInput?.value || '',
+        endDate: endDateInput?.value || ''
+    };
+
+    if (exportPdfBtn) exportPdfBtn.disabled = true;
+    try {
+        const reports = await window.electronAPI.getAllReports({
+            type: filters.type,
+            customerId: filters.customerId,
+            startDate: filters.startDate,
+            endDate: filters.endDate
+        });
+
+        if (reports && reports.error) {
+            if (window.showToast) window.showToast(reports.error, 'error');
+            return;
+        }
+
+        const safeRows = Array.isArray(reports) ? reports : [];
+        const effectiveOpening = shouldApplyPurchaseOpeningBalance() ? purchaseOpeningBalanceValue : 0;
+
+        await window.generalReportsPdf.exportPdf({
+            t,
+            filters,
+            rows: safeRows,
+            purchaseOpeningBalance: effectiveOpening,
+            purchaseOpeningItemsCount: Array.isArray(purchaseOpeningBalanceItems) ? purchaseOpeningBalanceItems.length : 0,
+            notify: (message, type) => {
+                if (window.showToast) window.showToast(message, type);
+            }
+        });
+    } catch (error) {
+        console.error('handleExportPdf error:', error);
+        if (window.showToast) window.showToast(t('reports.pdfError', 'تعذر حفظ ملف PDF'), 'error');
+    } finally {
+        if (exportPdfBtn) exportPdfBtn.disabled = false;
     }
 }
 

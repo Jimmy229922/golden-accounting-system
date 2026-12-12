@@ -856,6 +856,19 @@ function extractPurchaseDetailMeta(rawQuantity, fallbackQty, rawWeights) {
         }
     });
 
+    ipcMain.handle('save-general-reports-pdf', async (event, payload) => {
+        try {
+            return await exportStatementHtmlToPdf(event, payload, {
+                dialogTitle: 'حفظ كشف التقارير العامة PDF',
+                fallbackName: 'General_Reports',
+                landscape: Boolean(payload?.landscape)
+            });
+        } catch (error) {
+            console.error('[save-general-reports-pdf] error:', error);
+            return { success: false, error: error.message };
+        }
+    });
+
     ipcMain.handle('get-daily-finance-report', (event, filters = {}) => {
         try {
             const today = new Date().toISOString().slice(0, 10);
