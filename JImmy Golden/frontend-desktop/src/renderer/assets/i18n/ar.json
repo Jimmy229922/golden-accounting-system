@@ -822,7 +822,9 @@
     "exportPdf": "تصدير PDF",
     "pdfError": "تعذر حفظ ملف PDF",
     "pdfNoData": "لا توجد نتائج مطابقة لتصديرها",
-    "pdfSaved": "تم حفظ ملف PDF بنجاح"
+    "pdfSaved": "تم حفظ ملف PDF بنجاح",
+    "clearReviewed": "مسح التحديد",
+    "reviewedCount": "تم تحديد {count}"
   },
   "debtorCreditor": {
     "title": "كشف المدين والدائن",

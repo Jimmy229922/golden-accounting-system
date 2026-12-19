@@ -23,8 +23,12 @@ let allCustomers = [];
 let currentPage = 1;
 const PAGE_SIZE = 20;
 const CUR = 'ج.م';
+const REVIEWED_ROWS_STORAGE_KEY = 'reports_reviewed_rows_v1';
 const PURCHASE_OPENING_BALANCE_KEY = 'reports_purchase_opening_balance';
 const PURCHASE_OPENING_BALANCE_ITEMS_KEY = 'reports_purchase_opening_balance_items';
+let reviewedCountBadgeEl;
+let clearReviewedBtn;
+let reviewedRowKeys = new Set();
 let purchaseOpeningBalanceValue = 0;
 let purchaseOpeningBalanceItems = [];
 let modalDraftItems = [];
@@ -412,7 +416,11 @@ function initializeElements() {
     searchBtn = document.getElementById('searchBtn');
     resetBtn = document.getElementById('resetBtn');
     exportPdfBtn = document.getElementById('exportPdfBtn');
+    reviewedCountBadgeEl = document.getElementById('reviewedCountBadge');
+    clearReviewedBtn = document.getElementById('clearReviewedBtn');
     reportsTableBody = document.getElementById('reportsTableBody');
+    reviewedRowKeys = loadReviewedRows();
+    updateReviewedControls();
     reportsStatusEl = document.getElementById('reportsStatus');
     heroResultCountEl = document.getElementById('heroResultCount');
     lastUpdatedLabelEl = document.getElementById('lastUpdatedLabel');
@@ -474,6 +482,10 @@ function initializeElements() {
 
     if (exportPdfBtn) {
         exportPdfBtn.addEventListener('click', handleExportPdf);
+    }
+
+    if (clearReviewedBtn) {
+        clearReviewedBtn.addEventListener('click', clearAllReviewedRows);
     }
 
     if (openPurchaseOpeningModalBtn) {
@@ -682,6 +694,81 @@ async function loadReports() {
     }
 }
 
+function getReportRowKey(report) {
+    if (!report || report.id === undefined || report.id === null || !report.type) {
+        return '';
+    }
+    return `${report.type}:${report.id}`;
+}
+
+function loadReviewedRows() {
+    try {
+        const raw = localStorage.getItem(REVIEWED_ROWS_STORAGE_KEY);
+        if (!raw) return new Set();
+        const parsed = JSON.parse(raw);
+        if (!Array.isArray(parsed)) return new Set();
+        return new Set(parsed.filter((item) => typeof item === 'string' && item.trim()));
+    } catch (_) {
+        return new Set();
+    }
+}
+
+function saveReviewedRows() {
+    try {
+        localStorage.setItem(REVIEWED_ROWS_STORAGE_KEY, JSON.stringify(Array.from(reviewedRowKeys)));
+    } catch (_) {}
+}
+
+function updateReviewedControls() {
+    const count = reviewedRowKeys.size;
+    if (reviewedCountBadgeEl) {
+        if (count > 0) {
+            reviewedCountBadgeEl.textContent = fmt(t('reports.reviewedCount', 'تم تحديد {count}'), { count });
+            reviewedCountBadgeEl.style.display = 'inline-flex';
+        } else {
+            reviewedCountBadgeEl.textContent = '';
+            reviewedCountBadgeEl.style.display = 'none';
+        }
+    }
+    if (clearReviewedBtn) {
+        clearReviewedBtn.style.display = count > 0 ? 'inline-flex' : 'none';
+    }
+}
+
+function toggleRowReviewed(row) {
+    const key = row?.dataset?.reviewKey || '';
+    if (!key) return;
+
+    if (reviewedRowKeys.has(key)) {
+        reviewedRowKeys.delete(key);
+        row.classList.remove('is-reviewed');
+        row.setAttribute('aria-selected', 'false');
+    } else {
+        reviewedRowKeys.add(key);
+        row.classList.add('is-reviewed');
+        row.setAttribute('aria-selected', 'true');
+    }
+
+    saveReviewedRows();
+    updateReviewedControls();
+}
+
+function clearAllReviewedRows() {
+    if (reviewedRowKeys.size === 0) return;
+
+    reviewedRowKeys.clear();
+    saveReviewedRows();
+
+    if (reportsTableBody) {
+        reportsTableBody.querySelectorAll('tr.is-reviewed').forEach((row) => {
+            row.classList.remove('is-reviewed');
+            row.setAttribute('aria-selected', 'false');
+        });
+    }
+
+    updateReviewedControls();
+}
+
 function renderReports(reports) {
     reportsTableBody.innerHTML = '';
     const resultCountEl = document.getElementById('resultCount');
@@ -735,7 +822,13 @@ function renderReports(reports) {
             ? '—'
             : formatCurrency(report.remaining_amount || 0);
 
-        row.className = typeMeta.rowClass;
+        const reviewKey = getReportRowKey(report);
+        const isReviewed = Boolean(reviewKey && reviewedRowKeys.has(reviewKey));
+        row.className = isReviewed ? `${typeMeta.rowClass} is-reviewed`.trim() : typeMeta.rowClass;
+        if (reviewKey) {
+            row.dataset.reviewKey = reviewKey;
+            row.setAttribute('aria-selected', isReviewed ? 'true' : 'false');
+        }
         row.innerHTML = `
             <td class="index-col">${start + idx + 1}</td>
             <td class="date-col">${dateHtml}</td>
@@ -805,7 +898,20 @@ function renderPagination(total, totalPages) {
 
 function handleTableAction(event) {
     const actionBtn = event.target.closest('[data-action]');
-    if (!actionBtn) return;
+    if (!actionBtn) {
+        if (event.target.closest('button, a, input, select, textarea, [data-doc-action]')) {
+            return;
+        }
+        const selectedText = window.getSelection ? window.getSelection().toString().trim() : '';
+        if (selectedText) {
+            return;
+        }
+        const row = event.target.closest('tr[data-review-key]');
+        if (row && reportsTableBody?.contains(row)) {
+            toggleRowReviewed(row);
+        }
+        return;
+    }
 
     const id = actionBtn.getAttribute('data-id');
     const type = actionBtn.getAttribute('data-type');
@@ -907,6 +1013,11 @@ async function deleteInvoice(id, type) {
     }
     
     if (result && result.success) {
+        const deletedKey = getReportRowKey({ id, type });
+        if (deletedKey && reviewedRowKeys.delete(deletedKey)) {
+            saveReviewedRows();
+            updateReviewedControls();
+        }
         if (window.showToast) {
             window.showToast(isTreasury ? t('reports.deleteTreasurySuccess', 'تم حذف السند بنجاح') : t('reports.deleteSuccess', 'تم حذف الفاتورة بنجاح'), 'success');
         }

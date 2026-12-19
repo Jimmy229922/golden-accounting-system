@@ -168,6 +168,11 @@
                     <div class="table-card-header">
                         <h3><i class="fas fa-list"></i> ${t('reports.tableTitle', 'سجل الفواتير')}</h3>
                         <div class="header-actions">
+                            <span id="reviewedCountBadge" class="reviewed-count-badge" style="display: none;"></span>
+                            <button id="clearReviewedBtn" type="button" class="btn-clear-reviewed" style="display: none;">
+                                <i class="fas fa-eraser"></i>
+                                <span>${t('reports.clearReviewed', 'مسح التحديد')}</span>
+                            </button>
                             <span id="resultCount" class="result-count"></span>
                             <button id="exportPdfBtn" type="button" class="btn-pdf-export">
                                 <i class="fas fa-file-pdf"></i>
